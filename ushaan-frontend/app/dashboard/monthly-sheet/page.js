@@ -1,0 +1,261 @@
+"use client";
+
+import React, { useState, useEffect, useRef } from "react";
+import { useRouter } from "next/navigation";
+import api from "@/lib/api";
+import { useReactToPrint } from "react-to-print";
+import { MONTH_NAMES } from "@/lib/constants";
+
+export default function MonthlySheetReport() {
+  const router = useRouter();
+  const printRef = useRef();
+
+  const [allSheets, setAllSheets] = useState([]);
+  const [selectedSheetId, setSelectedSheetId] = useState("");
+  const [sheet, setSheet] = useState(null);
+  
+  const [loadingList, setLoadingList] = useState(true);
+  const [loadingSheet, setLoadingSheet] = useState(false);
+  const [error, setError] = useState("");
+
+  // Fetch list of sheets first
+  useEffect(() => {
+    api.get('/sheets')
+      .then(res => {
+        const sheets = res.data?.data || [];
+        setAllSheets(sheets);
+        if (sheets.length > 0) {
+          setSelectedSheetId(sheets[0].id);
+        }
+      })
+      .catch(() => setError("শিট তালিকা লোড করতে সমস্যা হয়েছে।"))
+      .finally(() => setLoadingList(false));
+  }, []);
+
+  // Fetch specific sheet when selectedSheetId changes
+  useEffect(() => {
+    if (!selectedSheetId) return;
+    setLoadingSheet(true);
+    setError("");
+    
+    api.get(`/sheets/${selectedSheetId}`)
+      .then((res) => {
+        const sheetData = res?.data?.data ?? res?.data ?? null;
+        if (!sheetData || typeof sheetData !== 'object') {
+          setError('শিটের তথ্য পাওয়া যায়নি।');
+        } else {
+          setSheet(sheetData);
+        }
+      })
+      .catch(() => {
+        setError('শিট লোড করতে সমস্যা হয়েছে।');
+      })
+      .finally(() => setLoadingSheet(false));
+  }, [selectedSheetId]);
+
+  const handleDownloadPDF = useReactToPrint({
+    contentRef: printRef,
+    documentTitle: 'ushaan-sheet-report',
+  });
+
+  if (loadingList) {
+    return (
+      <div className="min-h-screen bg-white flex flex-col items-center justify-center">
+        <span className="loading loading-spinner loading-lg text-emerald-600 mb-4" />
+        <p className="text-slate-500 font-bold">লোড হচ্ছে...</p>
+      </div>
+    );
+  }
+
+  if (allSheets.length === 0) {
+    return (
+      <div className="min-h-screen bg-white flex flex-col items-center justify-center px-4">
+        <p className="text-slate-800 font-bold mb-4">কোনো শিট পাওয়া যায়নি</p>
+        <button
+          onClick={() => router.back()}
+          className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-xl transition-all"
+        >
+          পেছনে ফিরে যান
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-white print:bg-white text-slate-900 font-sans">
+      {/* Header section (hidden in print) */}
+      <div className="print:hidden border-b border-slate-200 bg-slate-50 px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-4 w-full sm:w-auto">
+          <button onClick={() => router.back()} className="text-slate-500 hover:text-slate-800 transition-colors flex items-center gap-2 text-sm font-bold shrink-0">
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+            </svg>
+            পেছনে
+          </button>
+          
+          <div className="h-6 w-px bg-slate-300 hidden sm:block"></div>
+          
+          <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-start">
+            <span className="text-base font-bold text-slate-600 shrink-0">শিট নির্বাচন:</span>
+            <select
+              value={selectedSheetId}
+              onChange={(e) => setSelectedSheetId(e.target.value)}
+              className="px-4 py-2 bg-white border border-slate-300 rounded-lg text-base font-bold text-slate-800 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all cursor-pointer flex-1 sm:flex-none sm:min-w-[180px]"
+            >
+              {allSheets.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {MONTH_NAMES[s.month - 1]} {s.year}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="flex items-center w-full sm:w-auto">
+          <button
+            onClick={handleDownloadPDF}
+            disabled={loadingSheet || !sheet}
+            className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-sm font-bold rounded-lg transition-all shadow-sm"
+          >
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+            </svg>
+            প্রিন্ট / PDF
+          </button>
+        </div>
+      </div>
+
+      {error && <div className="print:hidden max-w-4xl mx-auto px-4 mt-6 text-red-500 text-sm font-bold text-center">{error}</div>}
+
+      {/* Printable Area Wrapper */}
+      <div className="max-w-4xl mx-auto px-4 py-8 print:p-0 print:m-0 print:max-w-none">
+        
+        {loadingSheet && !sheet ? (
+          <div className="flex justify-center py-20 print:hidden">
+            <span className="loading loading-spinner loading-lg text-emerald-500" />
+          </div>
+        ) : sheet ? (
+          <div ref={printRef}>
+            <div className="bg-white text-black p-1 sm:p-8 print:p-0">
+              
+              <div className="text-center mb-6 sm:mb-8">
+                <img src="/ushaan.png" alt="Ushaan Logo" className="w-16 h-16 sm:w-20 sm:h-20 mx-auto mb-2 sm:mb-3" />
+                <h1 className="text-xl sm:text-4xl font-bold">ঊষাণ</h1>
+                <p className="text-sm sm:text-lg mt-1 sm:mt-2">মাসিক হিসাব বিবরণী</p>
+                <p className="mt-1">{MONTH_NAMES[sheet.month - 1]} {sheet.year}</p>
+              </div>
+
+              <h2 className="text-lg sm:text-xl font-bold mt-6 sm:mt-8 mb-3 sm:mb-4">সকল ইউজারের পেমেন্ট অবস্থা</h2>
+
+              <div className="overflow-x-auto pb-2">
+                <table className="w-full border border-black border-collapse mb-6 sm:mb-8 text-[10px] sm:text-base">
+                  <thead>
+                    <tr>
+                      <th className="border border-black p-1 sm:p-2 text-left">ইউজারের নাম</th>
+                      <th className="border border-black p-1 sm:p-2 text-center">মাসিক চাঁদা</th>
+                      <th className="border border-black p-1 sm:p-2 text-center">অবস্থা</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sheet.memberPayments?.map((member) => (
+                      <tr key={member.id}>
+                        <td className="border border-black p-1 sm:p-2">
+                          <span>{member.name}</span>
+                        </td>
+                        <td className="border border-black p-1 sm:p-2 text-center text-[9px] sm:text-xs font-sans sm:font-mono leading-tight">
+                          {member.displayAmount || `${member.monthlyAmount} ৳`}
+                        </td>
+                        <td className="border border-black p-1 sm:p-2 text-center">
+                          {member.status === 'paid' ? 'পরিশোধিত' : 'বকেয়া'}
+                        </td>
+                      </tr>
+                    ))}
+                    <tr>
+                      <td colSpan={2} className="border border-black p-1 sm:p-2 font-bold">মোট সংগ্রহ</td>
+                      <td className="border border-black p-1 sm:p-2 text-center font-bold">
+                        {Number(sheet.totalMemberIncome).toFixed(0)} ৳
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <h2 className="text-lg sm:text-xl font-bold mt-6 sm:mt-8 mb-3 sm:mb-4">মাসিক সারসংক্ষেপ</h2>
+
+              <table className="w-full border border-black border-collapse mb-6 sm:mb-8 text-[10px] sm:text-base">
+                <tbody>
+                  <tr>
+                    <td className="border border-black p-1 sm:p-2">সদস্য চাঁদা</td>
+                    <td className="border border-black p-1 sm:p-2 text-right">+{Number(sheet.totalMemberIncome).toFixed(0)} ৳</td>
+                  </tr>
+                  <tr>
+                    <td className="border border-black p-1 sm:p-2">জরিমানা আদায়</td>
+                    <td className="border border-black p-1 sm:p-2 text-right">+{Number(sheet.totalFineIncome || 0).toFixed(0)} ৳</td>
+                  </tr>
+                  <tr>
+                    <td className="border border-black p-1 sm:p-2">প্রজেক্ট আয়</td>
+                    <td className="border border-black p-1 sm:p-2 text-right">+{Number(sheet.totalProjectIncome).toFixed(0)} ৳</td>
+                  </tr>
+                  <tr>
+                    <td className="border border-black p-1 sm:p-2">মূলধন ফেরত</td>
+                    <td className="border border-black p-1 sm:p-2 text-right">+{Number(sheet.totalCapitalReturn || 0).toFixed(0)} ৳</td>
+                  </tr>
+                  <tr>
+                    <td className="border border-black p-1 sm:p-2">প্রজেক্ট বিনিয়োগ</td>
+                    <td className="border border-black p-1 sm:p-2 text-right">-{Number(sheet.totalProjectExpense || 0).toFixed(0)} ৳</td>
+                  </tr>
+                  <tr>
+                    <td className="border border-black p-1 sm:p-2">সাধারণ খরচ</td>
+                    <td className="border border-black p-1 sm:p-2 text-right">-{Number(sheet.totalGeneralExpense || 0).toFixed(0)} ৳</td>
+                  </tr>
+                  <tr>
+                    <td className="border border-black p-1 sm:p-2">বেতন</td>
+                    <td className="border border-black p-1 sm:p-2 text-right">-{Number(sheet.totalSalary).toFixed(0)} ৳</td>
+                  </tr>
+                  <tr>
+                    <td className="border border-black p-1 sm:p-2 font-bold">নিট এই মাসে</td>
+                    <td className="border border-black p-1 sm:p-2 text-right font-bold">
+                      {(Number(sheet.totalMemberIncome)
+                        + Number(sheet.totalFineIncome || 0)
+                        + Number(sheet.totalProjectIncome)
+                        + Number(sheet.totalCapitalReturn || 0)
+                        - Number(sheet.totalProjectExpense || 0)
+                        - Number(sheet.totalSalary)
+                        - Number(sheet.totalGeneralExpense || 0)
+                      ).toFixed(0)} ৳
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+
+              <h2 className="text-lg sm:text-xl font-bold mt-6 sm:mt-8 mb-3 sm:mb-4">সামগ্রিক ফান্ড অবস্থা</h2>
+
+              <table className="w-full border border-black border-collapse mb-6 sm:mb-8 text-[10px] sm:text-base">
+                <tbody>
+                  <tr>
+                    <td className="border border-black p-1 sm:p-2">আগের ব্যালেন্স</td>
+                    <td className="border border-black p-1 sm:p-2 text-right">{Number(sheet.previousBalance).toFixed(0)} ৳</td>
+                  </tr>
+                  <tr>
+                    <td className="border border-black p-1 sm:p-2">হাতে নগদ</td>
+                    <td className="border border-black p-1 sm:p-2 text-right">{Number(sheet.cashInHand).toFixed(0)} ৳</td>
+                  </tr>
+                  <tr>
+                    <td className="border border-black p-1 sm:p-2">বিনিয়োগকৃত</td>
+                    <td className="border border-black p-1 sm:p-2 text-right">{Number(sheet.totalInvested).toFixed(0)} ৳</td>
+                  </tr>
+                  <tr>
+                    <td className="border border-black p-1 sm:p-2 font-bold">মোট সম্পদ</td>
+                    <td className="border border-black p-1 sm:p-2 text-right font-bold">{Number(sheet.totalAsset).toFixed(0)} ৳</td>
+                  </tr>
+                </tbody>
+              </table>
+
+            </div>
+          </div>
+        ) : null}
+        
+      </div>
+    </div>
+  );
+}

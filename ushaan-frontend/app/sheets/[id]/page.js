@@ -149,12 +149,7 @@ const totalExpense =
     {sheet.memberPayments?.map((member) => (
       <tr key={member.id}>
         <td className="border border-black p-2">
-          <div className="flex items-center justify-between gap-2">
-            <span>{member.name}</span>
-            <span className="text-[10px] px-2 py-0.5 rounded-full border border-black/20 uppercase">
-              {member.role}
-            </span>
-          </div>
+          <span>{member.name}</span>
         </td>
 
         <td className="border border-black p-2 text-center text-xs font-mono">

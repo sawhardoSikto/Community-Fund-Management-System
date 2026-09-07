@@ -102,7 +102,7 @@ export default function MemberDashboard() {
           </div>
           <div className="flex gap-2">
             <Link
-              href="/sheets"
+              href="/dashboard/monthly-sheet"
               className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold transition-all border border-blue-500/30 text-blue-400 hover:bg-blue-500 hover:text-white"
             >
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
