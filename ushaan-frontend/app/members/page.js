@@ -98,35 +98,42 @@ export default function MembersPage() {
         ) : (
           <div className="space-y-2">
             {filtered.map(u => (
-              <div key={u.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-900/50 border border-white/5 rounded-2xl p-4 hover:border-white/10 transition-colors">
-                <div className="flex items-center gap-3 min-w-0 w-full">
-                  <UserAvatar user={u} className="w-11 h-11 rounded-xl overflow-hidden shrink-0 text-base" />
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <p className="text-sm font-bold text-white truncate">{u.name}</p>
+              <div key={u.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-900/50 border border-white/5 rounded-2xl p-4 sm:p-5 hover:border-white/10 transition-colors">
+                <div className="flex items-start sm:items-center gap-3 w-full sm:w-auto">
+                  <UserAvatar user={u} className="w-12 h-12 rounded-xl overflow-hidden shrink-0 text-lg font-bold" />
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap mb-0.5">
+                      <p className="text-sm sm:text-base font-bold text-white break-words">{u.name}</p>
                       {!u.isVerified && (
-                        <span className="text-[10px] px-1.5 py-0.5 bg-red-500/10 text-red-400 rounded border border-red-500/20 shrink-0">অযাচাইকৃত</span>
+                        <span className="text-[9px] px-1.5 py-0.5 bg-red-500/10 text-red-400 rounded border border-red-500/20 shrink-0">অযাচাইকৃত</span>
                       )}
                     </div>
-                    <p className="text-xs text-slate-400 mt-0.5 truncate max-w-[150px] sm:max-w-xs">{u.email}</p>
-                    {u.phone && <p className="text-xs text-slate-500 truncate">{u.phone}</p>}
-                    {u.dueAmount > 0 ? (
-                      <p className="text-xs font-bold text-rose-400 mt-1">বকেয়া: {u.dueAmount} ৳</p>
-                    ) : (
-                      <p className="text-xs font-bold text-emerald-400 mt-1">বকেয়া নেই</p>
+                    
+                    <p className="text-xs text-slate-400 break-all mb-1.5 leading-relaxed">{u.email}</p>
+                    
+                    {u.phone && (
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs text-slate-300 font-mono">{u.phone}</span>
+                        <a href={`tel:${u.phone}`} className="inline-flex items-center justify-center p-1.5 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 rounded-lg transition-colors">
+                          <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
+                          </svg>
+                        </a>
+                      </div>
                     )}
                   </div>
                 </div>
-                <div className="flex items-center justify-between sm:justify-start sm:flex-col sm:items-end gap-2 w-full sm:w-auto shrink-0 border-t border-white/5 sm:border-0 pt-2 sm:pt-0">
-                  <span className={`text-xs font-semibold px-2 py-0.5 rounded-lg ${
-                    u.role === 'admin' ? 'bg-amber-500/10 text-amber-400' :
-                    u.role === 'accountant' ? 'bg-blue-500/10 text-blue-400' :
-                    u.role === 'general_secretary' ? 'bg-purple-500/10 text-purple-400' :
-                    'bg-slate-700 text-slate-300'
+                
+                <div className="flex items-center justify-between sm:justify-end sm:flex-col sm:items-end gap-2 w-full sm:w-auto shrink-0 border-t border-white/5 sm:border-0 pt-3 sm:pt-0 mt-1 sm:mt-0">
+                  <span className={`text-[10px] sm:text-xs font-bold px-2.5 py-1 rounded-lg ${
+                    u.role === 'admin' ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20' :
+                    u.role === 'accountant' ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20' :
+                    u.role === 'general_secretary' ? 'bg-purple-500/10 text-purple-400 border border-purple-500/20' :
+                    'bg-slate-700/50 text-slate-300 border border-slate-600/50'
                   }`}>
                     {ROLE_LABELS[u.role]}
                   </span>
-                  <p className="text-xs text-slate-400">{u.monthlyAmount} ৳/মাস</p>
+                  <p className="text-[11px] sm:text-xs text-slate-400 font-mono">{u.monthlyAmount} ৳/মাস</p>
                 </div>
               </div>
             ))}
