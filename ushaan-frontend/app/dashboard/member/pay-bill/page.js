@@ -45,14 +45,25 @@ export default function MemberPayBill() {
     } catch { router.push('/login'); }
   }, []);
 
+  const clampToCurrentMonth = (month, year) => {
+    const now = new Date();
+    const currentMonth = now.getMonth() + 1;
+    const currentYear = now.getFullYear();
+    if (year > currentYear || (year === currentYear && month > currentMonth)) {
+      return { month: currentMonth, year: currentYear };
+    }
+    return { month, year };
+  };
+
   const fetchNextUnpaid = async () => {
     try {
       const res = await api.get('/payments/my/next-unpaid');
       if (res.data && res.data.month && res.data.year) {
+        const clamped = clampToCurrentMonth(res.data.month, res.data.year);
         setPaymentForm(f => ({
           ...f,
-          month: res.data.month,
-          year: res.data.year,
+          month: clamped.month,
+          year: clamped.year,
         }));
       }
     } catch (err) {
@@ -97,6 +108,16 @@ export default function MemberPayBill() {
 
   const handlePaymentSubmit = async (e) => {
     e.preventDefault();
+    const now = new Date();
+    const currentMonth = now.getMonth() + 1;
+    const currentYear = now.getFullYear();
+    if (
+      paymentForm.year > currentYear ||
+      (paymentForm.year === currentYear && paymentForm.month > currentMonth)
+    ) {
+      showToast('অগ্রিম পেমেন্ট করা যাবে না। শুধুমাত্র চলতি বা পূর্ববর্তী মাসের পেমেন্ট করা যাবে।', false);
+      return;
+    }
     setSubmitting(true);
     try {
       await api.post('/payments', {
@@ -105,15 +126,16 @@ export default function MemberPayBill() {
         fineIds: selectedFineIds,
       });
       showToast('পেমেন্ট জমা হয়েছে! অনুমোদনের অপেক্ষায়।');
-      
-      // Fetch next unpaid to default the form for the next payment
+
+      // Fetch next unpaid to default the form for the next payment (clamped to current month)
       let nextMonth = paymentForm.month;
       let nextYear = paymentForm.year;
       try {
         const res = await api.get('/payments/my/next-unpaid');
         if (res.data && res.data.month && res.data.year) {
-          nextMonth = res.data.month;
-          nextYear = res.data.year;
+          const clamped = clampToCurrentMonth(res.data.month, res.data.year);
+          nextMonth = clamped.month;
+          nextYear = clamped.year;
         }
       } catch (err) {
         console.error(err);
@@ -159,6 +181,12 @@ export default function MemberPayBill() {
   const selectedMonthPending = myPayments.find(
     p => p.status === 'pending' && paymentCoversMonth(p, paymentForm.month, paymentForm.year)
   );
+  const now = new Date();
+  const currentMonth = now.getMonth() + 1;
+  const currentYear = now.getFullYear();
+  const isFutureMonth =
+    paymentForm.year > currentYear ||
+    (paymentForm.year === currentYear && paymentForm.month > currentMonth);
 
   return (
     <div className="min-h-screen bg-slate-950 py-10 px-4">
@@ -192,7 +220,17 @@ export default function MemberPayBill() {
           </h2>
 
           {/* Selected month status */}
-          {selectedMonthPaid ? (
+          {isFutureMonth ? (
+            <div className="flex items-center gap-3 bg-red-500/10 border border-red-500/20 rounded-xl p-4 mb-5">
+              <svg className="w-5 h-5 text-red-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+              </svg>
+              <div>
+                <p className="text-sm font-bold text-red-400">অগ্রিম পেমেন্ট করা যাবে না</p>
+                <p className="text-xs text-slate-400 mt-0.5">আপনি শুধুমাত্র চলতি মাস ({MONTH_NAMES[currentMonth - 1]} {currentYear}) বা পূর্ববর্তী বকেয়া মাসের পেমেন্ট করতে পারবেন।</p>
+              </div>
+            </div>
+          ) : selectedMonthPaid ? (
             <div className="flex items-center gap-3 bg-emerald-500/10 border border-emerald-500/20 rounded-xl p-4 mb-5">
               <svg className="w-5 h-5 text-emerald-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
@@ -222,13 +260,21 @@ export default function MemberPayBill() {
                 <select value={paymentForm.month}
                   onChange={e => setPaymentForm(f => ({ ...f, month: parseInt(e.target.value) }))}
                   className="w-full px-3 py-2.5 bg-slate-800 border border-white/10 rounded-xl text-white text-sm focus:outline-none focus:border-amber-400/50 transition-all">
-                  {MONTH_NAMES.map((m, i) => <option key={i} value={i + 1}>{m}</option>)}
+                  {MONTH_NAMES.map((m, i) => (
+                    <option
+                      key={i}
+                      value={i + 1}
+                      disabled={paymentForm.year > currentYear || (paymentForm.year === currentYear && i + 1 > currentMonth)}
+                    >
+                      {m}
+                    </option>
+                  ))}
                 </select>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-400 mb-1.5">বছর</label>
-                <input type="number" value={paymentForm.year}
-                  onChange={e => setPaymentForm(f => ({ ...f, year: parseInt(e.target.value) }))}
+                <input type="number" max={currentYear} value={paymentForm.year}
+                  onChange={e => setPaymentForm(f => ({ ...f, year: parseInt(e.target.value) || currentYear }))}
                   className="w-full px-3 py-2.5 bg-slate-800 border border-white/10 rounded-xl text-white text-sm focus:outline-none focus:border-amber-400/50 transition-all" />
               </div>
             </div>
@@ -283,7 +329,7 @@ export default function MemberPayBill() {
                 <div>
                   <label className="block text-xs font-semibold text-slate-400 mb-1.5">
                     {paymentForm.paymentMethod === 'bkash' ? 'বিকাশ নম্বর' :
-                     paymentForm.paymentMethod === 'nagad' ? 'নগদ নম্বর' : 'ট্রানজেকশন ID'}
+                      paymentForm.paymentMethod === 'nagad' ? 'নগদ নম্বর' : 'ট্রানজেকশন ID'}
                   </label>
                   <input type="text" value={paymentForm.transactionNumber}
                     onChange={e => setPaymentForm(f => ({ ...f, transactionNumber: e.target.value }))}
@@ -368,13 +414,14 @@ export default function MemberPayBill() {
 
             {/* Submit Button */}
             <button type="submit"
-              disabled={submitting || !!selectedMonthPaid || !!selectedMonthPending}
+              disabled={submitting || !!selectedMonthPaid || !!selectedMonthPending || isFutureMonth}
               className="w-full flex items-center justify-center gap-2 py-3 bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-500 hover:to-orange-600 text-white font-bold rounded-xl shadow-lg shadow-amber-500/20 transition-all active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed">
               {submitting && <span className="loading loading-spinner loading-xs" />}
               {submitting ? 'জমা হচ্ছে...'
-                : selectedMonthPaid ? 'এই মাস পরিশোধিত'
-                : selectedMonthPending ? 'অনুমোদন বাকি'
-                : 'পেমেন্ট জমা দিন'}
+                : isFutureMonth ? 'অগ্রিম পেমেন্ট অনুমোদিত নয়'
+                  : selectedMonthPaid ? 'এই মাস পরিশোধিত'
+                    : selectedMonthPending ? 'অনুমোদন বাকি'
+                      : 'পেমেন্ট জমা দিন'}
             </button>
           </form>
         </div>

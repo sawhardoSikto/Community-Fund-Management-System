@@ -49,6 +49,18 @@ export class PaymentsService implements OnModuleInit {
     const user = await this.usersService.findById(userId);
     if (!user) throw new NotFoundException('User not found');
 
+    const now = new Date();
+    const currentMonth = now.getMonth() + 1;
+    const currentYear = now.getFullYear();
+    if (
+      dto.year > currentYear ||
+      (dto.year === currentYear && dto.month > currentMonth)
+    ) {
+      throw new BadRequestException(
+        'অগ্রিম পেমেন্ট করা যাবে না। শুধুমাত্র চলতি বা পূর্ববর্তী মাসের পেমেন্ট করা যাবে।',
+      );
+    }
+
     // ১. Due months খোঁজো
     const dueMonths = await this.getDueMonths(userId, dto.month, dto.year);
     const coveredMonths = [
@@ -77,13 +89,13 @@ export class PaymentsService implements OnModuleInit {
       }
     }
 
-    // ২. Current month already paid?
-    const existing = await this.paymentRepo.findOne({
-      where: [
-        { userId, month: dto.month, year: dto.year, status: PaymentStatus.APPROVED },
-        { userId, month: dto.month, year: dto.year, status: PaymentStatus.PENDING },
-      ],
+    // ২. Current month already paid or covered?
+    const userPayments = await this.paymentRepo.find({
+      where: { userId },
     });
+    const existing = userPayments.find((p) =>
+      this.paymentCoversMonth(p, dto.month, dto.year),
+    );
     if (existing) throw new BadRequestException(
       `Payment for ${dto.month}/${dto.year} already submitted`
     );
@@ -400,7 +412,7 @@ export class PaymentsService implements OnModuleInit {
     if (fineNoteSuffix) finalNote += fineNoteSuffix;
 
     const capture = await this.getCaptureMonthAndYear();
-    
+
     let approvedDate = new Date();
     if (dto.paymentDate) {
       approvedDate = new Date(dto.paymentDate);
@@ -424,7 +436,7 @@ export class PaymentsService implements OnModuleInit {
       type: months.length > 0 ? 'monthly' : 'fine',
       note: finalNote || 'Manually added by admin/accountant',
     });
-    
+
     await this.paymentRepo.save(payment);
 
     // Update Fines
@@ -536,7 +548,7 @@ export class PaymentsService implements OnModuleInit {
     // 3. Get Advances (next 12 unpaid months after dues)
     let nextUnpaidMonth = currentMonth;
     let nextUnpaidYear = currentYear;
-    
+
     // Start after the last due month or current month
     if (dues.length > 0) {
       const lastDue = dues[dues.length - 1];
