@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import PageLoading, { LoadError } from '@/components/PageLoading';
 import { useList } from '@/lib/useList';
-import { ROLE_LABELS } from '@/lib/constants';
+import { ROLES, ROLE_LABELS } from '@/lib/constants';
 import UserAvatar from '@/components/UserAvatar';
 
 export default function MembersPage() {
@@ -15,7 +15,7 @@ export default function MembersPage() {
   if (loading) return <PageLoading />;
   if (error) return <LoadError retry={retry} />;
 
-  const users = rows.filter(u => u.isApproved);
+  const users = rows.filter(u => u.isApproved && u.role !== ROLES.SUPER_ADMIN);
   const query = search.toLowerCase();
   const filtered = users.filter(u => {
     const matchSearch = u.name?.toLowerCase().includes(query) ||
@@ -70,7 +70,6 @@ export default function MembersPage() {
             className="px-3 py-2.5 bg-white border border-line rounded-lg text-ink text-sm focus:outline-none focus:border-brand transition-colors w-full sm:w-auto">
             <option value="all">সব ভূমিকা</option>
             <option value="member">সদস্য</option>
-            <option value="super_admin">সুপার অ্যাডমিন</option>
             <option value="admin">সভাপতি</option>
             <option value="general_secretary">সাধারণ সম্পাদক</option>
             <option value="accountant">হিসাবরক্ষক</option>

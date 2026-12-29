@@ -52,7 +52,7 @@ export class Payment {
   })
   status!: PaymentStatus;
 
-  @Column({ nullable: true, type: 'int' })
+  @Column({ nullable: true, type: 'int', select: false })
   approvedBy!: number | null; // accountant id
 
   @Column({ nullable: true })

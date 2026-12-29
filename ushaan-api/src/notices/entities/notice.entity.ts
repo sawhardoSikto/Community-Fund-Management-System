@@ -19,7 +19,7 @@ export class Notice {
   @Column({ type: 'text' })
   content: string;
 
-  @Column({ type: 'int' })
+  @Column({ type: 'int', select: false })
   authorId: number;
 
   @ManyToOne(() => User)

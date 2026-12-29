@@ -5,7 +5,7 @@ import Image from 'next/image';
 import PageLoading, { LoadError } from '@/components/PageLoading';
 import { usePortalPage } from '@/lib/session';
 import api from '@/lib/api';
-import { ROLE_LABELS } from '@/lib/constants';
+import { ROLES, ROLE_LABELS } from '@/lib/constants';
 import UserAvatar from '@/components/UserAvatar';
 
 export default function ProfilePage() {
@@ -35,18 +35,20 @@ export default function ProfilePage() {
     try {
       const [profileRes, totalPaidRes, duesRes, overallRes, usersRes] = await Promise.all([
         api.get('/auth/me'),
-        api.get('/payments/my/total-paid'),
-        api.get('/payments/my/dues'),
-        api.get('/sheets/overall-status'),
-        api.get('/users?view=shares')
+        ...(user.role === ROLES.SUPER_ADMIN ? [] : [
+          api.get('/payments/my/total-paid'),
+          api.get('/payments/my/dues'),
+          api.get('/sheets/overall-status'),
+          api.get('/users?view=shares'),
+        ]),
       ]);
       const profileData = profileRes.data.data;
       setProfile(profileData);
       setForm({ name: profileData.name, phone: profileData.phone || '', nid: profileData.nid || '' });
-      setTotalPaid(totalPaidRes.data);
-      setMyDues(duesRes.data.data || []);
-      setOverallStatus(overallRes.data.data);
-      setAllUsers(usersRes.data || []);
+      setTotalPaid(totalPaidRes?.data ?? null);
+      setMyDues(duesRes?.data.data || []);
+      setOverallStatus(overallRes?.data.data ?? null);
+      setAllUsers(usersRes?.data || []);
     } catch (err) { setLoadError(true); console.error(err); }
     finally { setLoading(false); }
   };
@@ -226,7 +228,7 @@ export default function ProfilePage() {
               {[
                 { label: 'ফোন', value: profile?.phone || '—' },
                 { label: 'NID', value: profile?.nid || '—' },
-                { label: 'মাসিক চাঁদা', value: `${profile?.monthlyAmount} ৳` },
+                ...(user.role === ROLES.SUPER_ADMIN ? [] : [{ label: 'মাসিক চাঁদা', value: `${profile?.monthlyAmount} ৳` }]),
                 { label: 'যোগদান', value: profile?.createdAt ? new Date(profile.createdAt).toLocaleDateString('bn-BD') : '—' },
               ].map((item, i) => (
                <div key={i} className="bg-mist border border-line rounded-2xl px-5 py-4">

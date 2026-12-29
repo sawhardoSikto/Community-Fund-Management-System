@@ -144,7 +144,7 @@ export class PaymentsService implements OnModuleInit {
 
   private async memberSchedule(userId: number) {
     const [user, payments, opening, settings] = await Promise.all([
-      this.usersService.findById(userId),
+      this.usersService.findFundMember(userId),
       this.paymentRepo.find({
         where: {
           userId,
@@ -420,7 +420,7 @@ export class PaymentsService implements OnModuleInit {
 
   // Admin/Accountant — manually payment add করো (auto approved)
   async createManualPayment(dto: ManualPaymentDto, addedBy: number) {
-    const user = await this.usersService.findById(dto.userId);
+    const user = await this.usersService.findFundMember(dto.userId);
     if (!user) throw new NotFoundException('User not found');
 
     const months = dto.months || [];
@@ -617,7 +617,7 @@ export class PaymentsService implements OnModuleInit {
 
   // ✅ Member opening balance set করো
   async setMemberOpeningBalance(dto: MemberOpeningBalanceDto, adminId: number) {
-    const user = await this.usersService.findById(dto.userId);
+    const user = await this.usersService.findFundMember(dto.userId);
     if (!user) throw new NotFoundException('User not found');
 
     // আগে আছে কিনা check করো

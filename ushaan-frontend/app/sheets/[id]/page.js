@@ -6,7 +6,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import PageLoading from '@/components/PageLoading';
 import api from '@/lib/api';
-import { MONTH_NAMES } from '@/lib/constants';
+import { MONTH_NAMES, ROLE_LABELS } from '@/lib/constants';
 import { useReactToPrint } from 'react-to-print';
 
 export default function SheetDetailPage() {
@@ -388,7 +388,7 @@ const totalExpense =
                           {s.user?.name}
                           {isDiff && <span className="text-xs text-brand ml-1.5 font-bold">({MONTH_NAMES[s.month - 1]} {s.year} এর)</span>}
                         </p>
-                        <p className="text-xs text-muted">{s.role}</p>
+                        <p className="text-xs text-muted">{ROLE_LABELS[s.role] || s.role}</p>
                       </div>
                       <p className="text-sm font-bold text-danger">-{Number(s.amount).toFixed(0)} ৳</p>
                     </div>

@@ -27,7 +27,7 @@ export class MemberOpeningBalance {
   @Column()
   upToYear: number;
 
-  @Column({ nullable: true })
+  @Column({ nullable: true, select: false })
   setBy: number;
 
   @CreateDateColumn()

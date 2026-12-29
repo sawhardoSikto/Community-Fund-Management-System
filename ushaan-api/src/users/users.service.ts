@@ -13,7 +13,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Not, Repository } from 'typeorm';
-import { SUPER_ADMIN, User } from './entities/user.entity';
+import { FUND_ROLES, SUPER_ADMIN, User } from './entities/user.entity';
 import { Payment, PaymentStatus } from '../payments/entities/payment.entity';
 import { MemberOpeningBalance } from '../payments/entities/member-opening-balance.entity';
 import { SettingsService } from '../settings/settings.service';
@@ -59,17 +59,20 @@ export class UsersService {
       .getOne();
   }
 
-  async findById(id: number): Promise<User | null> {
-    return this.userRepo.findOne({ where: { id } });
+  findFundMember(id: number): Promise<User | null> {
+    return this.userRepo.findOne({ where: { id, role: In(FUND_ROLES) } });
   }
 
   findRecipients() {
-    return this.userRepo.find({ select: { id: true, monthlyAmount: true } });
+    return this.userRepo.find({
+      where: { role: In(FUND_ROLES) },
+      select: { id: true, monthlyAmount: true },
+    });
   }
 
   findSheetMembers() {
     return this.userRepo.find({
-      where: { isApproved: true },
+      where: { isApproved: true, role: In(FUND_ROLES) },
       select: {
         id: true,
         name: true,
@@ -83,7 +86,7 @@ export class UsersService {
 
   findDirectory(view: 'directory' | 'shares') {
     return this.userRepo.find({
-      where: { isApproved: true },
+      where: { isApproved: true, role: In(FUND_ROLES) },
       select:
         view === 'shares'
           ? { isApproved: true, monthlyAmount: true }
@@ -105,6 +108,7 @@ export class UsersService {
   async findAll(duesOnly = false, includeAccess = false) {
     const [users, payments, openings, settings] = await Promise.all([
       this.userRepo.find({
+        where: { role: In(FUND_ROLES) },
         select: {
           id: true,
           name: true,
@@ -203,7 +207,7 @@ export class UsersService {
 
   async update(userId: number, data: Partial<User>) {
     await this.userRepo.update(userId, data);
-    return this.findById(userId);
+    return this.findProfile(userId);
   }
 
   async manageUser(id: number, changes: UpdateUserDto, actor: SessionUser) {
@@ -225,7 +229,7 @@ export class UsersService {
       },
     );
     if (!result.affected) throw new ForbiddenException();
-    return this.findById(id);
+    return this.findFundMember(id);
   }
 
   async remove(userId: number, actor: SessionUser) {
@@ -242,7 +246,8 @@ export class UsersService {
   async findUnpaidMembers(paidUserIds: number[]) {
     const query = this.userRepo
       .createQueryBuilder('user')
-      .where('user.isVerified = :verified', { verified: true });
+      .where('user.isVerified = :verified', { verified: true })
+      .andWhere('user.role IN (:...roles)', { roles: FUND_ROLES });
 
     if (paidUserIds.length > 0) {
       query.andWhere('user.id NOT IN (:...ids)', { ids: paidUserIds });

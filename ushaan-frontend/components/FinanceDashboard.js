@@ -441,7 +441,7 @@ const handlePaymentStatus = async (id, status) => {
         <DashboardTabs tabs={TABS} active={tab} onChange={setTab} />
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-6">
           <div className="lg:col-span-2 min-w-0 space-y-6">
-            {isSuper && tab === 'audit' && <ActivityLog users={allUsers} />}
+            {isSuper && tab === 'audit' && <ActivityLog users={[...allUsers, user]} />}
             {isSuper && tab === 'members' && (
               <MemberManagement allUsers={allUsers} user={user} refresh={fetchAll} showToast={showToast} />
             )}
@@ -1028,7 +1028,7 @@ const handlePaymentStatus = async (id, status) => {
                         <p className="text-sm font-semibold text-ink">
                           {s.user?.name}
                         </p>
-                        <p className="text-xs text-muted">{s.role}</p>
+                        <p className="text-xs text-muted">{ROLE_LABELS[s.role] || s.role}</p>
                       </div>
                       <p className="text-sm font-bold text-brand">
                         {s.amount} ৳

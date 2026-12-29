@@ -48,7 +48,7 @@ export class Expense {
   @Column({ type: 'int', nullable: true })
   capturedInYear: number | null;
 
-  @Column()
+  @Column({ select: false })
   addedBy: number;
 
   @CreateDateColumn()

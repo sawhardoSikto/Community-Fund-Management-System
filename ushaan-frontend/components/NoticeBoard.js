@@ -2,7 +2,14 @@
 
 import { useState, useEffect } from 'react';
 import api from '@/lib/api';
-import { ROLE_LABELS } from '@/lib/constants';
+import { ROLE_LABELS, ROLES } from '@/lib/constants';
+
+function authorLabel(author) {
+  if (author?.role === ROLES.SUPER_ADMIN) return 'সিস্টেম অ্যাডমিন';
+  const name = author?.name || 'অজানা';
+  const position = ROLE_LABELS[author?.role];
+  return position ? `${name} (${position})` : name;
+}
 
 export default function NoticeBoard({ user }) {
   const [notices, setNotices] = useState([]);
@@ -166,7 +173,7 @@ export default function NoticeBoard({ user }) {
                       {notice.title}
                     </span>
                     <span className="block text-xs text-muted mt-1 truncate">
-                      পোস্ট করেছেন: {notice.author?.name || 'অজানা'} ({ROLE_LABELS[notice.author?.role] || notice.author?.role})
+                      পোস্ট করেছেন: {authorLabel(notice.author)}
                     </span>
                   </span>
                 </button>
@@ -216,7 +223,7 @@ export default function NoticeBoard({ user }) {
               <span className="text-xs text-brand font-bold tracking-wider uppercase">নোটিশ বিবরণী</span>
               <h3 className="text-lg font-bold text-ink mt-1">{selectedNotice.title}</h3>
               <p className="text-xs text-muted mt-1">
-                পোস্টের সময়: {new Date(selectedNotice.createdAt).toLocaleString('bn-BD')} · লেখক: {selectedNotice.author?.name} ({ROLE_LABELS[selectedNotice.author?.role] || selectedNotice.author?.role})
+                পোস্টের সময়: {new Date(selectedNotice.createdAt).toLocaleString('bn-BD')} · লেখক: {authorLabel(selectedNotice.author)}
               </p>
             </div>
             <div className="bg-mist rounded-lg p-4 border border-line max-h-[250px] overflow-y-auto">

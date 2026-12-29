@@ -26,7 +26,7 @@ export class Settings {
   @Column({ default: 2024 })
   openingYear: number;
 
-  @Column({ nullable: true })
+  @Column({ nullable: true, select: false })
   setBy: number;
 
   @CreateDateColumn()

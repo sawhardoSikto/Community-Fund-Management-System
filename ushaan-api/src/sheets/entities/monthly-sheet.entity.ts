@@ -51,7 +51,7 @@ export class MonthlySheet {
   })
   status: SheetStatus;
 
-  @Column({ nullable: true })
+  @Column({ nullable: true, select: false })
   publishedBy: number; // accountant id
 
   @Column({ nullable: true, type: 'timestamp' })

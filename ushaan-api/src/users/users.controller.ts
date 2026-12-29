@@ -3,6 +3,7 @@ import { SUPER_ADMIN, type User } from './entities/user.entity';
 import type { AuthenticatedRequest } from '../auth/authenticated-request';
 import {
   Controller,
+  NotFoundException,
   Get,
   Query,
   Patch,
@@ -46,10 +47,11 @@ export class UsersController {
     }
 
     const updatedUser = await this.usersService.update(userId, updateData);
+    if (!updatedUser) throw new NotFoundException('User not found');
 
     return {
       message: 'Profile updated successfully',
-      data: updatedUser,
+      data: { name: updatedUser.name, photoUrl: updatedUser.photoUrl },
     };
   }
 
@@ -68,8 +70,10 @@ export class UsersController {
   // Admin — একজন user দেখো
   @Get(':id')
   @Roles('admin')
-  findOne(@Param('id', ParseIntPipe) id: number) {
-    return this.usersService.findById(id);
+  async findOne(@Param('id', ParseIntPipe) id: number) {
+    const member = await this.usersService.findFundMember(id);
+    if (!member) throw new NotFoundException('User not found');
+    return member;
   }
 
   // Admin — user update করো

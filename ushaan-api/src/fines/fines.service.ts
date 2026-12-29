@@ -7,19 +7,18 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Fine, FineStatus } from './entities/fine.entity';
 import { CreateFineDto } from './dto/create-fine.dto';
-import { User } from '../users/entities/user.entity';
+import { UsersService } from '../users/users.service';
 
 @Injectable()
 export class FinesService {
   constructor(
     @InjectRepository(Fine)
     private readonly fineRepo: Repository<Fine>,
-    @InjectRepository(User)
-    private readonly userRepo: Repository<User>,
+    private readonly users: UsersService,
   ) {}
 
   async create(dto: CreateFineDto): Promise<Fine> {
-    const user = await this.userRepo.findOne({ where: { id: dto.userId } });
+    const user = await this.users.findFundMember(dto.userId);
     if (!user) {
       throw new NotFoundException('User not found');
     }

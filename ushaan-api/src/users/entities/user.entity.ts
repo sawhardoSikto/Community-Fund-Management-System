@@ -68,4 +68,12 @@ export class User {
 
   @CreateDateColumn()
   createdAt: Date;
+
+  // Shared records can credit the system without publishing its operator's profile.
+  // The signed-in account and the access-controlled audit trail use explicit fields.
+  toJSON() {
+    return this.role === SUPER_ADMIN
+      ? { name: 'সিস্টেম অ্যাডমিন' }
+      : { ...this };
+  }
 }

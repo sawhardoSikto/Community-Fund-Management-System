@@ -10,18 +10,30 @@
 
 ৩. ফ্রন্টএন্ড বিল্ড করার সময় `NEXT_PUBLIC_API_URL`-এ ওই API-এর বেস URL দিন এবং ফ্রন্টএন্ড ডেপ্লয় করুন।
 
-## সুপার অ্যাডমিন নির্বাচন
+## Alada Super Admin account
 
-সার্ভারে API-এর ডেটাবেস কনফিগারেশন দিয়ে নিচের কমান্ড চালান। উদাহরণের ইমেইলের জায়গায় নির্বাচিত ব্যক্তির বিদ্যমান অ্যাকাউন্টের ইমেইল দিন। আগে মালিকানা নিশ্চিত করুন। অ্যাকাউন্টটি অনুমোদিত, যাচাইকৃত ও সচল থাকতে হবে।
+Super Admin-er jonno emon ekta email use koro jeta diye ei app-e registration kora hoyni. Age backend ar frontend deploy koro. Tarpor nicher duita poddhotir moddhe ekta use koro.
 
-```sh
-cd ushaan-api
-npm run super-admin -- owner@example.com
-```
+**Neon SQL Editor diye setup**
 
-কমান্ডটি ওই অ্যাকাউন্টের আগের রোল বদলায়। চাঁদা, বকেয়া ও লেনদেন একই সদস্যের নামে থাকে। আগের পদ অনুযায়ী বেতনের তালিকায় তিনি আর থাকবেন না। একই কমান্ড দিয়ে দ্বিতীয় কাউকে সুপার অ্যাডমিন করা যায় না। পাবলিক নিবন্ধন বা সাধারণ রোল পরিবর্তন দিয়েও এই অনুমতি পাওয়া যায় না। আগে থেকে লগইন করা থাকলে আবার লগইন করুন।
+1. Project-er root theke command-ta chalao. `new-admin@example.com` er jaygay notun email dao.
 
-সুপার অ্যাডমিনের জন্য ফোন ও NID দিয়ে পাবলিক পাসওয়ার্ড রিসেট বন্ধ। পাসওয়ার্ড হারালে সার্ভারের দায়িত্বপ্রাপ্ত ব্যক্তিকে মালিকানা যাচাই করে অ্যাকাউন্ট পুনরুদ্ধার করতে হবে। অন্য অ্যাকাউন্টের NID সদস্য তালিকা বা নোটিশে ফেরত আসে না।
+   ```sh
+   cd ushaan-api
+   node scripts/super-admin.cjs new-admin@example.com --sql
+   ```
+
+2. Output-er `BEGIN` theke `COMMIT` porjonto copy kore Neon-er production branch ar sothik database-er SQL Editor-e eksathe Run koro. Query proyojone `pgcrypto` extension enable kore.
+3. `INSERT` result tab-e `login_password` ekbar dekhabe. Password manager-e save koro. Result ba screenshot share koro na. Email age theke thakle ba ekjon Super Admin thakle query kono account change korbe na, password-o dekhabe na.
+4. App-er normal login page-e notun email ar password dao. Nijer dashboard-e **Settings → Danger Zone** dekhlei access confirm hobe. Reset korar dorkar nei.
+
+**Server-er private terminal diye setup**
+
+Production database-er configuration thakle `ushaan-api` folder theke `npm run super-admin -- new-admin@example.com` chalao. Terminal-e dekhano password save koro. Public registration ba phone/NID diye password reset Super Admin-er jonno use kora jabe na.
+
+**Member ar Super Admin-er parthokko**
+
+Member-er ager payment, chanda, bokeya ar share eki account-e thake. Super Admin-er nijer kono share ba bill hoy na. Member list, monthly sheet, salary, fine, payment dropdown ar reminder theke ei account bad thake. Notice-e author hisebe System Admin dekhabe. Super Admin-er private audit log-e ashol actor ID ar role thake.
 
 ## নিয়মিত পিং
 

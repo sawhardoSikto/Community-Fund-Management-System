@@ -49,6 +49,7 @@ export class AuthController {
 
   @Get('current-user')
   getCurrentUser(@Request() req: AuthenticatedRequest) {
-    return req.user;
+    const { id, email, role, photoUrl } = req.user;
+    return { id, email, role, photoUrl };
   }
 }

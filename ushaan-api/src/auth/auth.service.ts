@@ -73,7 +73,7 @@ export class AuthService {
 
     if (user.isSuspended) {
       throw new ForbiddenException(
-        'এই অ্যাকাউন্টের লগইন সাময়িকভাবে বন্ধ আছে। সুপার অ্যাডমিনের সঙ্গে যোগাযোগ করুন।',
+        'এই অ্যাকাউন্টের লগইন সাময়িকভাবে বন্ধ আছে। কর্তৃপক্ষের সঙ্গে যোগাযোগ করুন।',
       );
     }
     if (!user.isApproved) {

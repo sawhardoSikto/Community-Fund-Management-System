@@ -1,6 +1,7 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
+import { UsersService } from '../src/users/users.service';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { execFileSync } from 'node:child_process';
@@ -368,40 +369,119 @@ integration('portal on isolated PostgreSQL', () => {
       phone: '01234',
       nid: '56789',
     };
+    let ownerId: number;
     beforeAll(async () => {
-      const registered = await request(server)
-        .post('/auth/register')
-        .send(owner)
-        .expect(201);
-      const id = (registered.body as { data: { id: number } }).data.id;
-      path = '/users/' + id;
-      const promote = (email = owner.email) =>
-        execFileSync(process.execPath, ['scripts/super-admin.cjs', email], {
-          env: {
-            DB_HOST: '127.0.0.1',
-            DB_PORT: process.env.TEST_DB_PORT,
-            DB_NAME: database,
-            DB_USERNAME: process.env.TEST_DB_USER || 'postgres',
-            DB_PASSWORD: process.env.TEST_DB_PASSWORD || '',
-          },
-          stdio: 'pipe',
-        });
-      expect(() => promote()).toThrow();
-      await request(server)
-        .patch(path)
-        .set('Authorization', admin)
-        .send({ isApproved: true })
-        .expect(200);
-      const old = await login('owner');
-      promote();
-      expect(() => promote(credentials('admin').email)).toThrow(
-        /already exists/,
+      const runner = app.get(DataSource).createQueryRunner();
+      type Result = {
+        command: string;
+        rows: { id: number; login_password: string }[];
+      };
+      const connection = (await runner.connect()) as {
+        query: (sql: string) => Promise<Result[]>;
+      };
+      const provision = async (email: string) => {
+        const sql = execFileSync(
+          process.execPath,
+          ['scripts/super-admin.cjs', email, '--sql'],
+          { encoding: 'utf8' },
+        );
+        const results = await connection.query(sql);
+        return results.find((r) => r.command === 'INSERT')!.rows;
+      };
+      try {
+        expect(await provision(credentials('member').email)).toHaveLength(0);
+        const [account] = await provision(owner.email);
+        ownerId = account.id;
+        path = '/users/' + ownerId;
+        expect(await provision(owner.email)).toHaveLength(0);
+        expect(await provision('second@example.com')).toHaveLength(0);
+        const loginResult = await request(server)
+          .post('/auth/login')
+          .send({ email: owner.email, password: account.login_password })
+          .expect(201);
+        root = 'Bearer ' + (loginResult.body as { token: string }).token;
+      } finally {
+        await runner.release();
+      }
+    }, 20000);
+
+    it('keeps the separate operator out of fund lists, shares, reminders and monthly sheets', async () => {
+      const get = (url: string, token = member) =>
+        request(server).get(url).set('Authorization', token).expect(200);
+      for (const token of [member, admin, accountant, root]) {
+        for (const url of [
+          '/users',
+          '/users?view=directory',
+          '/users?view=shares',
+        ]) {
+          const list = await get(url, token);
+          expect(list.body).toHaveLength(3);
+          expect(list.text).not.toContain(owner.email);
+          expect(list.text).not.toContain('super_admin');
+        }
+      }
+      const users = app.get(UsersService);
+      expect(await users.findRecipients()).toHaveLength(3);
+      expect(await users.findUnpaidMembers([])).toHaveLength(3);
+      expect((await get('/auth/me')).body).toMatchObject({
+        data: { id: userId, role: 'member', monthlyAmount: 200 },
+      });
+      const dues = await get('/users?view=dues');
+      expect(dues.body).not.toContainEqual(
+        expect.objectContaining({ id: ownerId }),
       );
-      root = await login('owner');
+      await request(server).get(path).set('Authorization', admin).expect(404);
+      const sheets = await get('/sheets');
+      const sheetId = (sheets.body as { data: { id: number }[] }).data[0].id;
+      const sheet = await get('/sheets/' + sheetId);
+      const { data } = sheet.body as { data: { memberPayments: unknown[] } };
+      expect(data.memberPayments).toHaveLength(3);
+      expect(data.memberPayments).not.toContainEqual(
+        expect.objectContaining({ id: ownerId }),
+      );
+      expect((await get('/auth/current-user', root)).body).toMatchObject({
+        role: 'super_admin',
+      });
+    });
+
+    it('rejects bills, payments, opening balances, fines and salaries for the platform account', async () => {
       await request(server)
-        .get('/auth/me')
-        .set('Authorization', old)
-        .expect(401);
+        .get('/payments/bills/' + ownerId)
+        .set('Authorization', admin)
+        .expect(404);
+      const post = (route: string, token: string, data: object) =>
+        request(server)
+          .post(route)
+          .set('Authorization', token)
+          .send(data)
+          .expect(404);
+      await post('/payments/manual', accountant, {
+        userId: ownerId,
+        paymentMethod: 'cash',
+        months: [period],
+      });
+      await post('/payments/opening-balance', accountant, {
+        userId: ownerId,
+        totalPaid: 100,
+        upToMonth: period.month,
+        upToYear: period.year,
+      });
+      await post('/salaries', accountant, {
+        userId: ownerId,
+        role: 'member',
+        amount: 20,
+        ...period,
+      });
+      await post('/fines', admin, {
+        userId: ownerId,
+        amount: 25,
+        reason: 'late',
+      });
+      await post('/payments', root, {
+        ...period,
+        paymentMethod: 'bkash',
+        transactionNumber: 'test',
+      });
     });
 
     it('protects promotion, demotion, deletion and recovery', async () => {
@@ -443,23 +523,51 @@ integration('portal on isolated PostgreSQL', () => {
         .set('Authorization', root)
         .expect(200);
       expect(profile.body).toMatchObject({
-        data: { role: 'super_admin', nid: owner.nid },
+        data: { role: 'super_admin', email: owner.email, monthlyAmount: 0 },
       });
     });
 
     it('grants notice, project and fine permissions without exposing identity numbers', async () => {
-      await request(server)
+      const created = await request(server)
         .post('/notices')
         .set('Authorization', root)
         .send({ title: 'Test', content: 'Test notice' })
         .expect(201);
-      for (const route of ['/notices', '/users']) {
+      const noticeId = (created.body as { data: { id: number } }).data.id;
+      for (const route of ['/notices', '/notices/' + noticeId, '/users']) {
         const data = await request(server)
           .get(route)
           .set('Authorization', member)
           .expect(200);
-        expect(data.text).not.toContain('"nid"');
+        expect(data.text).not.toMatch(/"nid"|super_admin|authorId/);
+        expect(data.text).not.toContain(owner.email);
+        if (route === '/notices/' + noticeId) {
+          expect(data.body).toMatchObject({
+            data: { author: { name: 'সিস্টেম অ্যাডমিন' } },
+          });
+        }
       }
+      await request(server)
+        .post('/expenses')
+        .set('Authorization', root)
+        .send({
+          title: 'System expense',
+          amount: 10,
+          date: new Date().toISOString(),
+        })
+        .expect(201);
+      const expenses = await request(server)
+        .get('/expenses')
+        .set('Authorization', member)
+        .expect(200);
+      expect(expenses.text).not.toMatch(/addedBy|super_admin/);
+      expect(expenses.text).not.toContain(owner.email);
+      expect(expenses.body).toContainEqual(
+        expect.objectContaining({
+          title: 'System expense',
+          user: { name: 'সিস্টেম অ্যাডমিন' },
+        }),
+      );
       await request(server)
         .post('/projects')
         .set('Authorization', root)
@@ -538,7 +646,11 @@ integration('portal on isolated PostgreSQL', () => {
         .set('Authorization', root)
         .expect(200);
       expect(history.body).toContainEqual(
-        expect.objectContaining({ action: 'suspend', targetId: userId }),
+        expect.objectContaining({
+          action: 'suspend',
+          targetId: userId,
+          role: 'super_admin',
+        }),
       );
       await change(root, false).expect(200);
       await request(server)

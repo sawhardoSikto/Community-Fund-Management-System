@@ -12,6 +12,7 @@ import { Salary } from './entities/salary.entity';
 import { CreateSalaryDto } from './dto/create-salary.dto';
 import { MonthlySheet } from 'src/sheets/entities/monthly-sheet.entity';
 import { SheetsService } from '../sheets/sheets.service';
+import { UsersService } from '../users/users.service';
 
 @Injectable()
 export class SalariesService implements OnModuleInit {
@@ -22,6 +23,7 @@ export class SalariesService implements OnModuleInit {
     private sheetRepo: Repository<MonthlySheet>,
     @Inject(forwardRef(() => SheetsService))
     private sheetsService: SheetsService,
+    private readonly users: UsersService,
   ) {}
 
   async onModuleInit() {
@@ -44,6 +46,8 @@ export class SalariesService implements OnModuleInit {
 
   // Accountant — salary add করো
   async create(dto: CreateSalaryDto) {
+    if (!(await this.users.findFundMember(dto.userId)))
+      throw new NotFoundException('User not found');
     // একই মাসে একই user এর salary আছে কিনা check
     const existing = await this.salaryRepo.findOne({
       where: { userId: dto.userId, month: dto.month, year: dto.year },
