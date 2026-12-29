@@ -1,3 +1,4 @@
+import { SUPER_ADMIN } from '../users/entities/user.entity';
 import type { AuthenticatedRequest } from '../auth/authenticated-request';
 import {
   Controller,
@@ -150,14 +151,14 @@ export class PaymentsController {
     return this.paymentsService.getMemberTotalPaid(req.user.id);
   }
   @Delete('reset')
-  @Roles('admin', 'accountant')
+  @Roles(SUPER_ADMIN)
   async resetPayments() {
     await this.paymentsService.resetAll();
     return { message: 'All payments deleted' };
   }
 
   @Delete('opening-balances/reset')
-  @Roles('admin', 'accountant')
+  @Roles(SUPER_ADMIN)
   async resetOpeningBalances() {
     await this.paymentsService.resetOpeningBalances();
     return { message: 'All opening balances deleted' };

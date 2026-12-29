@@ -1,4 +1,5 @@
-import type { User } from './entities/user.entity';
+import { UpdateUserDto } from './dto/update-user.dto';
+import { SUPER_ADMIN, type User } from './entities/user.entity';
 import type { AuthenticatedRequest } from '../auth/authenticated-request';
 import {
   Controller,
@@ -55,10 +56,13 @@ export class UsersController {
   // Admin & Members — সব users দেখো
   @Get()
   @Roles('admin', 'accountant', 'general_secretary', 'member')
-  findAll(@Query('view') view?: string) {
+  findAll(@Request() req: AuthenticatedRequest, @Query('view') view?: string) {
     if (view === 'directory' || view === 'shares')
       return this.usersService.findDirectory(view);
-    return this.usersService.findAll(view === 'dues');
+    return this.usersService.findAll(
+      view === 'dues',
+      req.user.role === SUPER_ADMIN,
+    );
   }
 
   // Admin — একজন user দেখো
@@ -71,14 +75,21 @@ export class UsersController {
   // Admin — user update করো
   @Patch(':id')
   @Roles('admin')
-  update(@Param('id', ParseIntPipe) id: number, @Body() body: Partial<User>) {
-    return this.usersService.update(id, body);
+  update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: UpdateUserDto,
+    @Request() req: AuthenticatedRequest,
+  ) {
+    return this.usersService.manageUser(id, body, req.user);
   }
 
   // Admin — user delete করো
   @Delete(':id')
   @Roles('admin')
-  remove(@Param('id', ParseIntPipe) id: number) {
-    return this.usersService.remove(id);
+  remove(
+    @Param('id', ParseIntPipe) id: number,
+    @Request() req: AuthenticatedRequest,
+  ) {
+    return this.usersService.remove(id, req.user);
   }
 }

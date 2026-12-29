@@ -1,3 +1,4 @@
+import { HealthController } from './health.controller';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -9,7 +10,10 @@ import { ProjectsModule } from './projects/projects.module';
 import { SalariesModule } from './salaries/salaries.module';
 import { SheetsModule } from './sheets/sheets.module';
 
-import { APP_GUARD } from '@nestjs/core';
+import { AuditEntry } from './audit/audit-entry.entity';
+import { AuditController } from './audit/audit.controller';
+import { AuditInterceptor } from './audit/audit.interceptor';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { JwtGuard } from './auth/jwt.guard';
 import { SettingsModule } from './settings/settings.module';
 import { ExpensesModule } from './expenses/expenses.module';
@@ -42,6 +46,7 @@ import { ReportsModule } from './reports/reports.module';
       }),
       inject: [ConfigService],
     }),
+    TypeOrmModule.forFeature([AuditEntry]),
     ScheduleModule.forRoot(), // ✅ Cron Job এর জন্য
     AuthModule,
     UsersModule,
@@ -57,7 +62,9 @@ import { ReportsModule } from './reports/reports.module';
     FinesModule,
     ReportsModule,
   ],
+  controllers: [HealthController, AuditController],
   providers: [
+    { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
     {
       provide: APP_GUARD,
       useClass: JwtGuard,

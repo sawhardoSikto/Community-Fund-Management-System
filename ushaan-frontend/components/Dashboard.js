@@ -2,8 +2,9 @@ import Link from 'next/link';
 import {
   Banknote, BriefcaseBusiness, ChartNoAxesCombined, CircleDollarSign, ClipboardPenLine,
   FileSpreadsheet, FolderKanban, HandCoins, Landmark, LayoutDashboard, ReceiptText,
-  ScrollText, Settings, TrendingUp, UsersRound, Wallet, WalletCards,
+  ChevronRight, History, Settings, TrendingUp, UsersRound, Wallet, WalletCards,
 } from 'lucide-react';
+import NoticeBoard from './NoticeBoard';
 import { ROLE_LABELS } from '@/lib/constants';
 
 const metrics = [
@@ -45,9 +46,9 @@ export function FundSummary({ data }) {
 
 const icons = {
   overview: LayoutDashboard, members: UsersRound, 'my-payment': HandCoins,
-  projects: FolderKanban, fines: ReceiptText, payments: WalletCards,
-  manual: ClipboardPenLine, salary: Banknote, sheets: ScrollText,
-  expenses: CircleDollarSign, settings: Settings,
+  fines: ReceiptText, payments: WalletCards,
+  manual: ClipboardPenLine, salary: Banknote,
+  expenses: CircleDollarSign, settings: Settings, audit: History,
 };
 
 export function DashboardTabs({ tabs, active, onChange }) {
@@ -62,6 +63,33 @@ export function DashboardTabs({ tabs, active, onChange }) {
           </button>
         );
       })}
+    </div>
+  );
+}
+
+export function DashboardLinks({ showProjects = true }) {
+  const links = [
+    ...(showProjects ? [['/projects', 'প্রজেক্টসমূহ', FolderKanban]] : []),
+    ['/dashboard/dues', 'বকেয়া তালিকা', ReceiptText],
+  ];
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+      {links.map(([href, title, Icon]) => (
+        <Link key={href} href={href} className="panel p-5 flex items-center gap-3 text-sm font-bold text-ink hover:text-brand">
+          <span className="rounded-lg bg-mint text-brand p-2"><Icon size={20} /></span>
+          {title}
+          <ChevronRight size={18} className="ml-auto text-muted" />
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+export function DashboardOverview({ user }) {
+  return (
+    <div className="grid items-start gap-5 lg:grid-cols-3">
+      <div className="lg:col-span-2 min-w-0"><NoticeBoard user={user} /></div>
+      <DashboardLinks />
     </div>
   );
 }

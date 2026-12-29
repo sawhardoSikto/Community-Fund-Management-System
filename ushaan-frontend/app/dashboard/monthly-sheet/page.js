@@ -5,12 +5,56 @@ import { useRouter } from "next/navigation";
 import Image from 'next/image';
 import api from "@/lib/api";
 import { useReactToPrint } from "react-to-print";
-import { MONTH_NAMES } from "@/lib/constants";
+import { MONTH_NAMES, ROLES } from "@/lib/constants";
+import { useSession } from "@/lib/session";
+
+function SheetGenerator({ onGenerated }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const now = new Date();
+
+  async function generate(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setBusy(true);
+    setError('');
+    try {
+      const { data } = await api.post('/sheets/generate', {
+        month: Number(form.get('month')), year: Number(form.get('year')),
+      });
+      onGenerated(data.data);
+    } catch {
+      setError('শিট তৈরি করা যায়নি। আবার চেষ্টা করুন।');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <details className="print:hidden mx-auto max-w-4xl px-4 pt-4 text-sm">
+      <summary className="cursor-pointer font-semibold text-brand">শিট তৈরি বা আপডেট করুন</summary>
+      <form onSubmit={generate} className="flex items-end flex-wrap gap-3 pt-3">
+        <label>মাস
+          <select name="month" defaultValue={now.getMonth() + 1} className="block border border-line p-2 rounded-lg">
+            {MONTH_NAMES.map((label, index) => <option key={label} value={index + 1}>{label}</option>)}
+          </select>
+        </label>
+        <label>বছর
+          <input className="block w-24 border border-line p-2 rounded-lg" name="year" type="number" required
+            min="1" max="9999" defaultValue={now.getFullYear()} />
+        </label>
+        <button className="action compact" disabled={busy}>{busy ? 'অপেক্ষা করুন…' : 'সংরক্ষণ করুন'}</button>
+      </form>
+      {error && <p className="text-danger mt-2" role="alert">{error}</p>}
+    </details>
+  );
+}
 
 export default function MonthlySheetReport() {
   const router = useRouter();
   const printRef = useRef();
-
+  const user = useSession();
+  const [revision, setRevision] = useState(0);
   const [allSheets, setAllSheets] = useState([]);
   const [selectedSheetId, setSelectedSheetId] = useState("");
   const [sheet, setSheet] = useState(null);
@@ -18,6 +62,18 @@ export default function MonthlySheetReport() {
   const [loadingList, setLoadingList] = useState(true);
   const [loadingSheet, setLoadingSheet] = useState(false);
   const [error, setError] = useState("");
+
+  const generator = [ROLES.ACCOUNTANT, ROLES.SUPER_ADMIN, ROLES.ADMIN].includes(user?.role) && (
+    <SheetGenerator onGenerated={updated => {
+      setAllSheets(current => [updated, ...current.filter(item => item.id !== updated.id)]
+        .sort((a, b) => b.year - a.year || b.month - a.month));
+      setLoadingSheet(true);
+      setError('');
+      setSheet(null);
+      setSelectedSheetId(updated.id);
+      setRevision(value => value + 1);
+    }} />
+  );
 
   // Fetch list of sheets first
   useEffect(() => {
@@ -54,7 +110,7 @@ export default function MonthlySheetReport() {
       })
       .finally(() => { if (!controller.signal.aborted) setLoadingSheet(false); });
     return () => controller.abort();
-  }, [selectedSheetId]);
+  }, [selectedSheetId, revision]);
 
   const handleDownloadPDF = useReactToPrint({
     contentRef: printRef,
@@ -73,7 +129,8 @@ export default function MonthlySheetReport() {
   if (allSheets.length === 0) {
     return (
       <div className="min-h-screen bg-white flex flex-col items-center justify-center px-4">
-        <p className="text-slate-800 font-bold mb-4">কোনো শিট পাওয়া যায়নি</p>
+        <p className="text-slate-800 font-bold mb-4">{error || 'কোনো শিট পাওয়া যায়নি'}</p>
+        {generator}
         <button
           onClick={() => router.back()}
           className="px-6 py-2.5 bg-brand hover:bg-pine text-white text-sm font-bold rounded-xl transition-all"
@@ -102,7 +159,7 @@ export default function MonthlySheetReport() {
             <span className="text-base font-bold text-slate-600 shrink-0">শিট নির্বাচন:</span>
             <select
               value={selectedSheetId}
-              onChange={e => { setLoadingSheet(true); setError(""); setSelectedSheetId(e.target.value); }}
+              onChange={e => { setLoadingSheet(true); setSheet(null); setError(""); setSelectedSheetId(e.target.value); }}
               className="px-4 py-2 bg-white border border-slate-300 rounded-lg text-base font-bold text-slate-800 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all cursor-pointer flex-1 sm:flex-none sm:min-w-[180px]"
             >
               {allSheets.map((s) => (
@@ -129,6 +186,8 @@ export default function MonthlySheetReport() {
       </div>
 
       {error && <div className="print:hidden max-w-4xl mx-auto px-4 mt-6 text-red-500 text-sm font-bold text-center">{error}</div>}
+
+      {generator}
 
       {/* Printable Area Wrapper */}
       <div className="max-w-4xl mx-auto px-4 py-8 print:p-0 print:m-0 print:max-w-none">

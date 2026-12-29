@@ -1,3 +1,4 @@
+import { SUPER_ADMIN } from '../users/entities/user.entity';
 import {
   Controller,
   Get,
@@ -45,7 +46,7 @@ export class SalariesController {
 
   // Salary delete করো
   @Delete('reset')
-  @Roles('admin', 'accountant')
+  @Roles(SUPER_ADMIN)
   async reset() {
     await this.salariesService.resetAll();
     return { message: 'All salaries deleted' };

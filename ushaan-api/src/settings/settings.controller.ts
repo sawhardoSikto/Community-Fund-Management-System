@@ -1,3 +1,4 @@
+import { SUPER_ADMIN } from '../users/entities/user.entity';
 import type { AuthenticatedRequest } from '../auth/authenticated-request';
 import {
   Controller,
@@ -32,7 +33,7 @@ export class SettingsController {
     return this.settingsService.setOpeningBalance(dto, req.user.id);
   }
   @Delete('reset')
-  @Roles('admin', 'accountant')
+  @Roles(SUPER_ADMIN)
   async reset() {
     await this.settingsService.resetSettings();
     return { message: 'Settings reset' };

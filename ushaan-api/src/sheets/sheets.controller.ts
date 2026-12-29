@@ -1,3 +1,4 @@
+import { SUPER_ADMIN } from '../users/entities/user.entity';
 import type { AuthenticatedRequest } from '../auth/authenticated-request';
 import {
   Controller,
@@ -69,10 +70,8 @@ export class SheetsController {
     return this.sheetsService.findOne(id);
   }
 
-  // ✅ Accountant — draft sheet delete করো
   @Delete('reset')
-  @Roles('admin', 'accountant')
-  @UseGuards(RolesGuard)
+  @Roles(SUPER_ADMIN)
   async reset() {
     await this.sheetsService.resetAll();
     return { message: 'All sheets deleted' };

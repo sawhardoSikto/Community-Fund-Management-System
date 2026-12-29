@@ -1,3 +1,4 @@
+import { SUPER_ADMIN } from '../users/entities/user.entity';
 import type { AuthenticatedRequest } from './authenticated-request';
 import {
   Injectable,
@@ -23,7 +24,7 @@ export class RolesGuard implements CanActivate {
     if (!user) {
       throw new ForbiddenException('You do not have permission');
     }
-    if (!requiredRoles.includes(user.role)) {
+    if (user.role !== SUPER_ADMIN && !requiredRoles.includes(user.role)) {
       throw new ForbiddenException('You do not have permission');
     }
     return true;

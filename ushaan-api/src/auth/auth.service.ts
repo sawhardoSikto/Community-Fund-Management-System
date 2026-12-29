@@ -1,11 +1,13 @@
 import {
   Injectable,
   ConflictException,
+  ForbiddenException,
   UnauthorizedException,
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { SUPER_ADMIN } from '../users/entities/user.entity';
 import { UsersService } from '../users/users.service';
 import * as bcrypt from 'bcrypt';
 
@@ -36,7 +38,7 @@ export class AuthService {
 
     const user = await this.usersService.create({
       name: dto.name,
-      email: dto.email,
+      email: dto.email.trim().toLowerCase(),
       password: hashedPassword,
       phone: dto.phone,
       nid: dto.nid,
@@ -69,6 +71,11 @@ export class AuthService {
       throw new UnauthorizedException('Invalid email or password');
     }
 
+    if (user.isSuspended) {
+      throw new ForbiddenException(
+        'এই অ্যাকাউন্টের লগইন সাময়িকভাবে বন্ধ আছে। সুপার অ্যাডমিনের সঙ্গে যোগাযোগ করুন।',
+      );
+    }
     if (!user.isApproved) {
       throw new UnauthorizedException(
         'আপনার অ্যাকাউন্টটি এখনও অ্যাডমিন দ্বারা অনুমোদিত হয়নি। অনুগ্রহ করে অপেক্ষা করুন।',
@@ -76,6 +83,7 @@ export class AuthService {
     }
 
     const token = this.jwtService.sign({
+      sessionVersion: user.sessionVersion,
       id: user.id,
       email: user.email,
       role: user.role,
@@ -103,7 +111,11 @@ export class AuthService {
       throw new NotFoundException('User not found');
     }
 
-    if (user.phone !== dto.phone || user.nid !== dto.nid) {
+    if (
+      user.role === SUPER_ADMIN ||
+      user.phone !== dto.phone ||
+      user.nid !== dto.nid
+    ) {
       throw new BadRequestException('Email, Phone or NID does not match');
     }
 
@@ -117,7 +129,7 @@ export class AuthService {
   }
 
   async getProfile(userId: number) {
-    const user = await this.usersService.findById(userId);
+    const user = await this.usersService.findProfile(userId);
 
     if (!user) {
       throw new NotFoundException('User not found');

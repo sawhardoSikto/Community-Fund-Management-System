@@ -5,6 +5,14 @@ import {
   CreateDateColumn,
 } from 'typeorm';
 
+export const FUND_ROLES = [
+  'admin',
+  'general_secretary',
+  'accountant',
+  'member',
+];
+export const SUPER_ADMIN = 'super_admin';
+
 @Entity()
 export class User {
   @PrimaryGeneratedColumn()
@@ -24,7 +32,7 @@ export class User {
 
   @Column({
     type: 'enum',
-    enum: ['admin', 'general_secretary', 'accountant', 'member'],
+    enum: [...FUND_ROLES, SUPER_ADMIN],
     default: 'member',
   })
   role: string;
@@ -32,7 +40,7 @@ export class User {
   @Column({ type: 'int', default: 200 })
   monthlyAmount: number; // 200 বা 400
 
-  @Column({ nullable: true })
+  @Column({ nullable: true, select: false })
   nid: string;
 
   // এখন
@@ -44,6 +52,13 @@ export class User {
 
   @Column({ default: false })
   isApproved: boolean; // Admin approve করলে true
+
+  // Blocking sign-in must not remove the member from fund calculations.
+  @Column({ default: false, select: false })
+  isSuspended: boolean;
+
+  @Column({ default: 0, select: false })
+  sessionVersion: number;
 
   @Column({ select: false, nullable: true, type: 'varchar' })
   otp: string | null;

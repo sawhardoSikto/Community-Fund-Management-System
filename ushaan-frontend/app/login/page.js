@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import AuthFrame from '@/components/AuthFrame';
 import Link from 'next/link';
@@ -12,6 +12,7 @@ export default function LoginPage() {
   const [form, setForm] = useState({ email: '', password: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [waiting, setWaiting] = useState(false);
   const [showPass, setShowPass] = useState(false);
 
   const handleChange = (e) => {
@@ -19,49 +20,57 @@ export default function LoginPage() {
     setError('');
   };
 
-  const getLoginErrorMessage = (err) => {
-    const status = err?.response?.status;
-    const rawMessage = err?.response?.data?.message;
-    const message = Array.isArray(rawMessage) ? rawMessage.join(', ') : rawMessage;
-
-    if (typeof message === 'string' && message.trim()) {
-      if (message.includes('অনুমোদিত') || message.includes('approve') || message.includes('pending')) {
-        return message;
-      }
-      if (message.includes('Invalid email') || message.includes('Unauthorized') || message.includes('password')) {
-        return 'ইমেইল বা পাসওয়ার্ড ভুল';
-      }
-      return message;
-    }
-
-    if (status === 401) return 'ইমেইল বা পাসওয়ার্ড ভুল';
-    if (status === 404) return 'এই ইমেইল দিয়ে কোনো অ্যাকাউন্ট পাওয়া যায়নি';
-    if (status === 429) return 'অনেকবার চেষ্টা করা হয়েছে, একটু পরে আবার চেষ্টা করুন';
-
-    return 'লগইন ব্যর্থ হয়েছে, আবার চেষ্টা করুন';
-  };
+  useEffect(() => {
+    const controller = new AbortController();
+    api.get('/health', { timeout: 60000, signal: controller.signal }).catch(() => {});
+    return () => controller.abort();
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loading) return;
     setLoading(true);
+    const slow = setTimeout(() => setWaiting(true), 4000);
     setError('');
     try {
       const sanitizedForm = {
         email: form.email.trim().toLowerCase(),
         password: form.password,
       };
-      const res = await api.post('/auth/login', sanitizedForm);
-      const token = res.data.token;
+      const signIn = () => api.post('/auth/login', sanitizedForm, { timeout: 45000 });
+      const res = await signIn().catch(async err => {
+        // Retry once only for transport failures or temporary gateway errors.
+        if (err.response && ![502, 503, 504].includes(err.response.status)) throw err;
+        setWaiting(true);
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        return signIn();
+      });
+      const { token, data: user } = res.data || {};
+      if (!token || !user?.role) throw new Error('Invalid login response');
       localStorage.setItem('token', token);
-
-      const user = res.data.data;
       localStorage.setItem('user', JSON.stringify(user));
       window.dispatchEvent(new Event('userChanged'));
 
       router.push(dashboardPath(user.role));
     } catch (err) {
-      setError(getLoginErrorMessage(err));
+      const status = err.response?.status;
+      const message = err.response?.data?.message;
+      if (status === 401 && message === 'Invalid email or password') {
+        setError('ইমেইল বা পাসওয়ার্ড ভুল');
+      } else if (status === 401 && typeof message === 'string' && message.includes('অনুমোদিত')) {
+        setError(message);
+      } else if (status === 403 && typeof message === 'string' && message.includes('সাময়িকভাবে বন্ধ')) {
+        setError(message);
+      } else if (status === 429) {
+        setError('অনেকবার চেষ্টা করা হয়েছে। একটু পরে আবার চেষ্টা করুন।');
+      } else if (status === 400) {
+        setError('ইমেইল ও পাসওয়ার্ড সঠিকভাবে লিখুন।');
+      } else {
+        setError('সার্ভারের সঙ্গে সংযোগ করা যায়নি। কিছুক্ষণ পর আবার চেষ্টা করুন।');
+      }
     } finally {
+      clearTimeout(slow);
+      setWaiting(false);
       setLoading(false);
     }
   };
@@ -130,7 +139,11 @@ export default function LoginPage() {
               </div>
             </div>
 
-            {/* Submit */}
+            {waiting && (
+              <p role="status" className="text-sm text-muted">
+                সার্ভার সাড়া দিতে সময় নিচ্ছে। একটু অপেক্ষা করুন।
+              </p>
+            )}
             <button
               type="submit"
               disabled={loading}

@@ -1,3 +1,4 @@
+import { SUPER_ADMIN } from '../users/entities/user.entity';
 import type { AuthenticatedRequest } from '../auth/authenticated-request';
 import {
   Controller,
@@ -51,7 +52,7 @@ export class ExpensesController {
   }
 
   @Delete('reset/all')
-  @Roles('admin', 'accountant')
+  @Roles(SUPER_ADMIN)
   resetAll() {
     return this.expensesService.resetAll();
   }

@@ -4,10 +4,16 @@ import {
   indexCoverage,
   periodKey,
 } from '../payments/coverage';
-import { Injectable } from '@nestjs/common';
+import type { SessionUser } from '../auth/authenticated-request';
+import { UpdateUserDto } from './dto/update-user.dto';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
-import { User } from './entities/user.entity';
+import { In, Not, Repository } from 'typeorm';
+import { SUPER_ADMIN, User } from './entities/user.entity';
 import { Payment, PaymentStatus } from '../payments/entities/payment.entity';
 import { MemberOpeningBalance } from '../payments/entities/member-opening-balance.entity';
 import { SettingsService } from '../settings/settings.service';
@@ -28,8 +34,28 @@ export class UsersService {
     const cleanEmail = email ? email.trim().toLowerCase() : '';
     return this.userRepo
       .createQueryBuilder('member')
-      .addSelect('member.password')
+      .addSelect([
+        'member.password',
+        'member.nid',
+        'member.isSuspended',
+        'member.sessionVersion',
+      ])
       .where('member.email = :email', { email: cleanEmail })
+      .getOne();
+  }
+
+  findSessionUser(id: number, sessionVersion: number) {
+    return this.userRepo.findOne({
+      where: { id, isApproved: true, isSuspended: false, sessionVersion },
+      select: { id: true, role: true, email: true, photoUrl: true },
+    });
+  }
+
+  findProfile(id: number) {
+    return this.userRepo
+      .createQueryBuilder('member')
+      .addSelect('member.nid')
+      .where('member.id = :id', { id })
       .getOne();
   }
 
@@ -76,7 +102,7 @@ export class UsersService {
     });
   }
 
-  async findAll(duesOnly = false) {
+  async findAll(duesOnly = false, includeAccess = false) {
     const [users, payments, openings, settings] = await Promise.all([
       this.userRepo.find({
         select: {
@@ -86,11 +112,11 @@ export class UsersService {
           phone: true,
           role: true,
           monthlyAmount: true,
-          nid: true,
           photoUrl: true,
           isVerified: true,
           isApproved: true,
           createdAt: true,
+          isSuspended: includeAccess,
         },
         order: { createdAt: 'DESC' },
       }),
@@ -163,11 +189,16 @@ export class UsersService {
   }
 
   async resetPassword(userId: number, hashedPassword: string) {
-    await this.userRepo.update(userId, {
-      password: hashedPassword,
-      otp: null,
-      otpExpiry: null,
-    });
+    const result = await this.userRepo.update(
+      { id: userId, role: Not(SUPER_ADMIN) },
+      {
+        password: hashedPassword,
+        sessionVersion: () => '"sessionVersion" + 1',
+        otp: null,
+        otpExpiry: null,
+      },
+    );
+    if (!result.affected) throw new ForbiddenException();
   }
 
   async update(userId: number, data: Partial<User>) {
@@ -175,8 +206,35 @@ export class UsersService {
     return this.findById(userId);
   }
 
-  async remove(userId: number) {
-    await this.userRepo.delete(userId);
+  async manageUser(id: number, changes: UpdateUserDto, actor: SessionUser) {
+    if (!Object.keys(changes).length) throw new BadRequestException();
+    if (changes.isSuspended !== undefined && actor.role !== SUPER_ADMIN) {
+      throw new ForbiddenException();
+    }
+    if (actor.id === id && changes.role && changes.role !== actor.role) {
+      throw new ForbiddenException('নিজের অনুমতি পরিবর্তন করা যাবে না।');
+    }
+    // Apply the role restriction in the write itself, even during a promotion.
+    const result = await this.userRepo.update(
+      { id, role: Not(SUPER_ADMIN) },
+      {
+        ...changes,
+        ...(changes.isSuspended || (changes.role && actor.id !== id)
+          ? { sessionVersion: () => '"sessionVersion" + 1' }
+          : {}),
+      },
+    );
+    if (!result.affected) throw new ForbiddenException();
+    return this.findById(id);
+  }
+
+  async remove(userId: number, actor: SessionUser) {
+    if (actor.id === userId) throw new ForbiddenException();
+    const result = await this.userRepo.delete({
+      id: userId,
+      role: Not(SUPER_ADMIN),
+    });
+    if (!result.affected) throw new ForbiddenException();
     return { message: 'User deleted' };
   }
 

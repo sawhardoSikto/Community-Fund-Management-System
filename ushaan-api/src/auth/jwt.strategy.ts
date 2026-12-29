@@ -1,29 +1,37 @@
 import type { SessionUser } from './authenticated-request';
-import { Injectable } from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
+import { UsersService } from '../users/users.service';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
-  constructor(private configService: ConfigService) {
+  constructor(
+    configService: ConfigService,
+    private readonly users: UsersService,
+  ) {
     super({
-      // Header theke "Bearer eyJ..." ber kore
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
-      // secret key diye token verify kore
-      secretOrKey: configService.get('JWT_SECRET') as string,
+      secretOrKey: configService.getOrThrow<string>('JWT_SECRET'),
     });
   }
 
-  // token valid hole ei function call hobe, payload parameter e token er data thakbe
-  // ja return korbe seta request.user e set hobe
-  validate(payload: SessionUser) {
-    //console.log('JWT Payload:', payload);
-    return {
-      id: payload.id,
-      email: payload.email,
-      role: payload.role,
-      photoUrl: payload.photoUrl, // ← এখানে photoUrl যোগ করলাম
-    };
+  async validate(
+    payload: SessionUser & { sessionVersion?: number },
+  ): Promise<SessionUser> {
+    // A seven-day token must not retain revoked access or gain a new role.
+    const current = await this.users.findSessionUser(
+      payload.id,
+      payload.sessionVersion ?? 0,
+    );
+    if (
+      !current ||
+      current.role !== payload.role ||
+      current.email !== payload.email
+    ) {
+      throw new UnauthorizedException();
+    }
+    return current;
   }
 }

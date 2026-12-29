@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
 import request from 'supertest';
 import { App } from 'supertest/types';
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 
 // Explicit opt-in and a fresh database prevent tests from touching the app's .env database.
@@ -14,6 +15,7 @@ integration('portal on isolated PostgreSQL', () => {
   let db: DataSource;
   let admin: string;
   let accountant: string;
+  let staff: number;
   let member: string;
   let userId: number;
   const now = new Date();
@@ -79,7 +81,7 @@ integration('portal on isolated PostgreSQL', () => {
     };
     await register('admin');
     admin = await login('admin');
-    const staff = await register('accountant');
+    staff = await register('accountant');
     await request(server)
       .patch('/users/' + staff)
       .set('Authorization', admin)
@@ -105,6 +107,20 @@ integration('portal on isolated PostgreSQL', () => {
       await db.query('DROP DATABASE IF EXISTS "' + database + '"');
       await db.destroy();
     }
+  });
+
+  it('checks database readiness without a token, and distinguishes invalid credentials', async () => {
+    await request(server)
+      .get('/health')
+      .expect(200, { status: 'ok' })
+      .expect('Cache-Control', 'no-store');
+    await request(server)
+      .post('/auth/login')
+      .send({ ...credentials('member'), password: 'wrong' })
+      .expect(401)
+      .expect(({ body }: { body: { message: string } }) => {
+        expect(body.message).toBe('Invalid email or password');
+      });
   });
 
   it('protects staff routes and returns only the fields requested by the directory and profile', async () => {
@@ -310,18 +326,274 @@ integration('portal on isolated PostgreSQL', () => {
     `);
     const log = jest.spyOn(source.logger, 'logQuery');
     try {
+      // Compare the business queries separately from the shared session check.
+      await get('/auth/current-user');
+      const authQueries = log.mock.calls.length;
+      expect(authQueries).toBe(1);
+      log.mockClear();
       expect((await get('/users')).body).toHaveLength(100);
-      expect(log.mock.calls.length).toBeLessThanOrEqual(4);
+      expect(log.mock.calls.length).toBeLessThanOrEqual(authQueries + 4);
       log.mockClear();
       const sheet = await get('/sheets/' + sheetId);
       const { data } = sheet.body as { data: { memberPayments: unknown[] } };
       expect(data.memberPayments).toHaveLength(100);
-      expect(log.mock.calls.length).toBeLessThanOrEqual(9);
+      expect(log.mock.calls.length).toBeLessThanOrEqual(authQueries + 9);
     } finally {
       log.mockRestore();
       await source.query(
         `DELETE FROM "user" WHERE email LIKE '%@batch.example.com'`,
       );
     }
+  });
+
+  it('allows an accountant to record their own payment manually', async () => {
+    await request(server)
+      .post('/payments/manual')
+      .set('Authorization', accountant)
+      .send({ userId: staff, paymentMethod: 'cash', months: [period] })
+      .expect(201);
+    const paid = await request(server)
+      .get('/payments/my/total-paid')
+      .set('Authorization', accountant)
+      .expect(200);
+    expect(paid.body).toMatchObject({ grandTotal: 200 });
+  });
+
+  describe('super admin', () => {
+    let root: string;
+    let path: string;
+    const owner = {
+      ...credentials('owner'),
+      name: 'Owner',
+      phone: '01234',
+      nid: '56789',
+    };
+    beforeAll(async () => {
+      const registered = await request(server)
+        .post('/auth/register')
+        .send(owner)
+        .expect(201);
+      const id = (registered.body as { data: { id: number } }).data.id;
+      path = '/users/' + id;
+      const promote = (email = owner.email) =>
+        execFileSync(process.execPath, ['scripts/super-admin.cjs', email], {
+          env: {
+            DB_HOST: '127.0.0.1',
+            DB_PORT: process.env.TEST_DB_PORT,
+            DB_NAME: database,
+            DB_USERNAME: process.env.TEST_DB_USER || 'postgres',
+            DB_PASSWORD: process.env.TEST_DB_PASSWORD || '',
+          },
+          stdio: 'pipe',
+        });
+      expect(() => promote()).toThrow();
+      await request(server)
+        .patch(path)
+        .set('Authorization', admin)
+        .send({ isApproved: true })
+        .expect(200);
+      const old = await login('owner');
+      promote();
+      expect(() => promote(credentials('admin').email)).toThrow(
+        /already exists/,
+      );
+      root = await login('owner');
+      await request(server)
+        .get('/auth/me')
+        .set('Authorization', old)
+        .expect(401);
+    });
+
+    it('protects promotion, demotion, deletion and recovery', async () => {
+      await request(server)
+        .post('/auth/register')
+        .send({ ...owner, email: 'another@example.com', role: 'super_admin' })
+        .expect(400);
+      await request(server)
+        .patch('/users/' + staff)
+        .set('Authorization', admin)
+        .send({ role: 'super_admin' })
+        .expect(400);
+      await request(server)
+        .patch('/users/' + staff)
+        .set('Authorization', admin)
+        .send({ password: 'unused' })
+        .expect(400);
+      await request(server)
+        .patch(path)
+        .set('Authorization', admin)
+        .send({ role: 'member' })
+        .expect(403);
+      await request(server)
+        .delete(path)
+        .set('Authorization', admin)
+        .expect(403);
+      await request(server).delete(path).set('Authorization', root).expect(403);
+      await request(server)
+        .post('/auth/forgot-password')
+        .send({
+          email: owner.email,
+          phone: owner.phone,
+          nid: owner.nid,
+          newPassword: 'another-password',
+        })
+        .expect(400);
+      const profile = await request(server)
+        .get('/auth/me')
+        .set('Authorization', root)
+        .expect(200);
+      expect(profile.body).toMatchObject({
+        data: { role: 'super_admin', nid: owner.nid },
+      });
+    });
+
+    it('grants notice, project and fine permissions without exposing identity numbers', async () => {
+      await request(server)
+        .post('/notices')
+        .set('Authorization', root)
+        .send({ title: 'Test', content: 'Test notice' })
+        .expect(201);
+      for (const route of ['/notices', '/users']) {
+        const data = await request(server)
+          .get(route)
+          .set('Authorization', member)
+          .expect(200);
+        expect(data.text).not.toContain('"nid"');
+      }
+      await request(server)
+        .post('/projects')
+        .set('Authorization', root)
+        .send({ name: 'new' })
+        .expect(201);
+      await request(server)
+        .post('/fines')
+        .set('Authorization', root)
+        .send({ userId, amount: 25, reason: 'late' })
+        .expect(201);
+    });
+
+    it('revokes tokens on role changes even if the role is later restored', async () => {
+      await request(server)
+        .patch('/users/' + staff)
+        .set('Authorization', root)
+        .send({ role: 'member' })
+        .expect(200);
+      await request(server)
+        .get('/payments/pending')
+        .set('Authorization', accountant)
+        .expect(401);
+      await request(server)
+        .get('/payments/pending')
+        .set('Authorization', await login('accountant'))
+        .expect(403);
+      await request(server)
+        .patch('/users/' + staff)
+        .set('Authorization', root)
+        .send({ role: 'accountant' })
+        .expect(200);
+      await request(server)
+        .get('/payments/pending')
+        .set('Authorization', accountant)
+        .expect(401);
+      accountant = await login('accountant');
+    });
+
+    it('can pause access without removing a member from the fund or reviving their old token', async () => {
+      const change = (token: string, isSuspended: boolean) =>
+        request(server)
+          .patch('/users/' + userId)
+          .set('Authorization', token)
+          .send({ isSuspended });
+      await change(admin, true).expect(403);
+      await change(root, true).expect(200);
+      await request(server)
+        .get('/auth/me')
+        .set('Authorization', member)
+        .expect(401);
+      await request(server)
+        .post('/auth/login')
+        .send(credentials('member'))
+        .expect(403);
+      const users = await request(server)
+        .get('/users')
+        .set('Authorization', root)
+        .expect(200);
+      expect(users.body).toContainEqual(
+        expect.objectContaining({
+          id: userId,
+          isSuspended: true,
+          isApproved: true,
+        }),
+      );
+      const directory = await request(server)
+        .get('/users?view=directory')
+        .set('Authorization', admin)
+        .expect(200);
+      expect(directory.body).toContainEqual(
+        expect.objectContaining({ id: userId }),
+      );
+      expect(directory.text).not.toMatch(/isSuspended|sessionVersion/);
+      const history = await request(server)
+        .get('/audit')
+        .set('Authorization', root)
+        .expect(200);
+      expect(history.body).toContainEqual(
+        expect.objectContaining({ action: 'suspend', targetId: userId }),
+      );
+      await change(root, false).expect(200);
+      await request(server)
+        .get('/auth/me')
+        .set('Authorization', member)
+        .expect(401);
+      member = await login('member');
+    });
+
+    it('reserves all six bulk resets for the super admin', async () => {
+      for (const route of [
+        '/sheets/reset',
+        '/salaries/reset',
+        '/payments/reset',
+        '/payments/opening-balances/reset',
+        '/settings/reset',
+        '/expenses/reset/all',
+      ]) {
+        for (const token of [admin, accountant, member]) {
+          await request(server)
+            .delete(route)
+            .set('Authorization', token)
+            .expect(403);
+        }
+        await request(server)
+          .delete(route)
+          .set('Authorization', root)
+          .expect(200);
+      }
+      const log = await request(server)
+        .get('/audit')
+        .set('Authorization', root)
+        .expect(200);
+      expect(
+        (log.body as { action: string }[]).filter((entry) =>
+          entry.action.includes('reset'),
+        ),
+      ).toHaveLength(6);
+    });
+
+    it('only shows the super admin a history of successful staff changes without sensitive inputs', async () => {
+      for (const token of [admin, accountant, member]) {
+        await request(server)
+          .get('/audit')
+          .set('Authorization', token)
+          .expect(403);
+      }
+      const log = await request(server)
+        .get('/audit')
+        .set('Authorization', root)
+        .expect(200);
+      expect(log.body).toContainEqual(
+        expect.objectContaining({ action: 'approve', role: 'admin' }),
+      );
+      expect(log.text).not.toMatch(/email|password|nid|token|auth\/login/);
+    });
   });
 });
