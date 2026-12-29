@@ -1,4 +1,10 @@
-import { Injectable, CanActivate, ExecutionContext, ForbiddenException } from '@nestjs/common';
+import type { AuthenticatedRequest } from './authenticated-request';
+import {
+  Injectable,
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+} from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 
 @Injectable()
@@ -13,10 +19,10 @@ export class RolesGuard implements CanActivate {
 
     if (!requiredRoles) return true;
 
-    const { user } = context.switchToHttp().getRequest();
+    const { user } = context.switchToHttp().getRequest<AuthenticatedRequest>();
     if (!user) {
-  throw new ForbiddenException('You do not have permission');
-}
+      throw new ForbiddenException('You do not have permission');
+    }
     if (!requiredRoles.includes(user.role)) {
       throw new ForbiddenException('You do not have permission');
     }

@@ -1,4 +1,10 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, Unique } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  Unique,
+} from 'typeorm';
 
 export enum SheetStatus {
   DRAFT = 'draft',
@@ -54,11 +60,11 @@ export class MonthlySheet {
   @CreateDateColumn()
   createdAt: Date;
   @Column({ type: 'decimal', precision: 10, scale: 2, default: 0 })
-totalProjectExpense: number; // ✅ নতুন
-@Column({ type: 'decimal', precision: 10, scale: 2, default: 0 })
-totalGeneralExpense: number; // ✅ নতুন
-@Column({ type: 'decimal', precision: 10, scale: 2, default: 0 })
-totalCapitalReturn: number; // ✅ নতুন
-@Column({ type: 'decimal', precision: 10, scale: 2, default: 0 })
-totalFineIncome: number;
+  totalProjectExpense: number; // ✅ নতুন
+  @Column({ type: 'decimal', precision: 10, scale: 2, default: 0 })
+  totalGeneralExpense: number; // ✅ নতুন
+  @Column({ type: 'decimal', precision: 10, scale: 2, default: 0 })
+  totalCapitalReturn: number; // ✅ নতুন
+  @Column({ type: 'decimal', precision: 10, scale: 2, default: 0 })
+  totalFineIncome: number;
 }

@@ -1,9 +1,16 @@
-import { Injectable, NotFoundException, BadRequestException, OnModuleInit, Inject, forwardRef } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  OnModuleInit,
+  Inject,
+  forwardRef,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between } from 'typeorm';
 import { Expense } from './entities/expense.entity';
 import { CreateExpenseDto } from './dto/create-expense.dto';
-import { MonthlySheet, SheetStatus } from 'src/sheets/entities/monthly-sheet.entity';
+import { MonthlySheet } from 'src/sheets/entities/monthly-sheet.entity';
 import { SheetsService } from '../sheets/sheets.service';
 
 @Injectable()
@@ -21,14 +28,20 @@ export class ExpensesService implements OnModuleInit {
     try {
       // Migrate existing expenses: calculate target month/year from date column
       await this.expenseRepo.query(
-        `UPDATE expense SET "capturedInMonth" = EXTRACT(MONTH FROM date), "capturedInYear" = EXTRACT(YEAR FROM date) WHERE "capturedInMonth" IS NULL`
+        `UPDATE expense SET "capturedInMonth" = EXTRACT(MONTH FROM date), "capturedInYear" = EXTRACT(YEAR FROM date) WHERE "capturedInMonth" IS NULL`,
       );
     } catch (err) {
-      console.error('Failed to migrate existing expenses capturedInMonth/capturedInYear', err);
+      console.error(
+        'Failed to migrate existing expenses capturedInMonth/capturedInYear',
+        err,
+      );
     }
   }
 
-  async getCaptureMonthAndYear(targetMonth: number, targetYear: number): Promise<{ month: number; year: number }> {
+  getCaptureMonthAndYear(
+    targetMonth: number,
+    targetYear: number,
+  ): { month: number; year: number } {
     return { month: targetMonth, year: targetYear };
   }
 
@@ -41,7 +54,7 @@ export class ExpensesService implements OnModuleInit {
       throw new BadRequestException('Cannot add an expense to a locked month.');
     }
 
-    const capture = await this.getCaptureMonthAndYear(targetMonth, targetYear);
+    const capture = this.getCaptureMonthAndYear(targetMonth, targetYear);
 
     const expense = this.expenseRepo.create({
       ...dto,
@@ -54,7 +67,10 @@ export class ExpensesService implements OnModuleInit {
 
     // ✅ ডাইনামিক শিট রিক্যালকুলেট
     if (expense.capturedInMonth && expense.capturedInYear) {
-      await this.sheetsService.recalculateSheetCascade(expense.capturedInMonth, expense.capturedInYear);
+      await this.sheetsService.recalculateSheetCascade(
+        expense.capturedInMonth,
+        expense.capturedInYear,
+      );
     }
 
     return { message: 'Expense added', data: expense };
@@ -76,7 +92,12 @@ export class ExpensesService implements OnModuleInit {
       order: { date: 'DESC' },
     });
     const total = expenses.reduce((sum, e) => sum + Number(e.amount), 0);
-    return { message: 'Expenses fetched', count: expenses.length, total, data: expenses };
+    return {
+      message: 'Expenses fetched',
+      count: expenses.length,
+      total,
+      data: expenses,
+    };
   }
 
   async remove(id: number) {
@@ -84,8 +105,15 @@ export class ExpensesService implements OnModuleInit {
     if (!expense) throw new NotFoundException('Expense not found');
 
     if (expense.capturedInMonth && expense.capturedInYear) {
-      if (this.sheetsService.isMonthLocked(expense.capturedInMonth, expense.capturedInYear)) {
-        throw new BadRequestException('Cannot delete an expense from a locked month.');
+      if (
+        this.sheetsService.isMonthLocked(
+          expense.capturedInMonth,
+          expense.capturedInYear,
+        )
+      ) {
+        throw new BadRequestException(
+          'Cannot delete an expense from a locked month.',
+        );
       }
     }
 
@@ -93,7 +121,10 @@ export class ExpensesService implements OnModuleInit {
 
     // ✅ ডাইনামিক শিট রিক্যালকুলেট
     if (expense.capturedInMonth && expense.capturedInYear) {
-      await this.sheetsService.recalculateSheetCascade(expense.capturedInMonth, expense.capturedInYear);
+      await this.sheetsService.recalculateSheetCascade(
+        expense.capturedInMonth,
+        expense.capturedInYear,
+      );
     }
 
     return { message: 'Expense deleted', id };
@@ -107,7 +138,10 @@ export class ExpensesService implements OnModuleInit {
     return expenses.reduce((sum, e) => sum + Number(e.amount), 0);
   }
 
-  async getExpensesByMonthCaptured(month: number, year: number): Promise<Expense[]> {
+  async getExpensesByMonthCaptured(
+    month: number,
+    year: number,
+  ): Promise<Expense[]> {
     return this.expenseRepo.find({
       where: { capturedInMonth: month, capturedInYear: year },
       relations: { user: true },

@@ -3,11 +3,11 @@
 import { useEffect, useState, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
+import Image from 'next/image';
+import PageLoading from '@/components/PageLoading';
 import api from '@/lib/api';
 import { MONTH_NAMES } from '@/lib/constants';
 import { useReactToPrint } from 'react-to-print';
-
-
 
 export default function SheetDetailPage() {
   const { id } = useParams();
@@ -38,20 +38,16 @@ const handleDownloadPDF = useReactToPrint({
   documentTitle: 'ushaan-sheet',
 });
 
-  if (loading) return (
-    <div className="min-h-screen bg-slate-950 flex items-center justify-center">
-      <span className="loading loading-spinner loading-lg text-amber-400" />
-    </div>
-  );
+  if (loading) return <PageLoading />;
 
   if (!sheet) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center px-4">
+      <div className="portal flex items-center justify-center px-4">
         <div className="text-center">
-          <p className="text-slate-200 font-semibold">{error || 'শিট পাওয়া যায়নি'}</p>
+          <p className="text-ink font-semibold">{error || 'শিট পাওয়া যায়নি'}</p>
           <button
             onClick={() => router.push('/sheets')}
-            className="mt-4 px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold rounded-xl transition-all"
+            className="mt-4 px-4 py-2 bg-brand hover:bg-pine text-white text-sm font-bold rounded-lg transition-colors"
           >
             শিট তালিকায় ফিরে যান
           </button>
@@ -70,18 +66,18 @@ const totalExpense =
   Number(sheet.totalProjectExpense || 0) +
   Number(sheet.totalGeneralExpense || 0);
   return (
-    <div className="min-h-screen bg-slate-950">
+    <div className="portal">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
 
         {/* Actions */}
         <div className="flex items-center justify-between mb-6">
-          <Link href="/sheets" className="flex items-center gap-2 text-slate-400 hover:text-white text-sm transition-colors">
+          <Link href="/sheets" className="flex items-center gap-2 text-muted hover:text-pine text-sm transition-colors">
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" /></svg>
             শিট তালিকায় ফিরুন
           </Link>
           <button
   onClick={handleDownloadPDF}
-  className="flex items-center gap-2 px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold rounded-xl transition-all"
+  className="flex items-center gap-2 px-4 py-2 bg-brand hover:bg-pine text-white text-sm font-bold rounded-lg transition-colors"
 >
   <svg
     className="w-4 h-4"
@@ -105,8 +101,8 @@ const totalExpense =
             <div className="print-only bg-white text-black p-10">
 <div className="text-center mb-8">
 
-  <img
-    src="/ushaan.png"
+  <Image width={80} height={80} unoptimized loading="eager"
+    src="/ushaan.webp"
     alt="Ushaan Logo"
     className="w-20 h-20 mx-auto mb-3"
   />
@@ -288,26 +284,26 @@ const totalExpense =
     </tr>
   </tbody>
 </table>
-  
+
 </div>
 <div className="screen-only space-y-4">
 
           {/* Header */}
-          <div className="bg-gradient-to-br from-amber-500/10 to-orange-500/5 border border-amber-500/20 rounded-2xl p-6 text-center">
-            <h1 className="text-2xl font-black text-white">ঊষাণ</h1>
-            <p className="text-slate-400 text-sm mt-1">মাসিক হিসাব শিট</p>
-            <p className="text-amber-400 font-bold text-lg mt-2">{MONTH_NAMES[sheet.month - 1]} {sheet.year}</p>
+          <div className="bg-sand border border-amber-500/20 rounded-2xl p-6 text-center">
+            <h1 className="text-2xl font-bold text-ink">ঊষাণ</h1>
+            <p className="text-muted text-sm mt-1">মাসিক হিসাব শিট</p>
+            <p className="text-brand font-bold text-lg mt-2">{MONTH_NAMES[sheet.month - 1]} {sheet.year}</p>
           </div>
 
 {/* Member payment card */}
 {sheet.memberPayments?.map((mp, i) => (
-  <div key={i} className={`px-3 py-3 rounded-xl ${mp.status === 'paid' ? 'bg-slate-800/50' : 'bg-red-500/5 border border-red-500/10'}`}>
+  <div key={i} className={`px-3 py-3 rounded-lg ${mp.status === 'paid' ? 'bg-mist' : 'bg-red-500/5 border border-red-500/10'}`}>
     <div className="flex items-center justify-between">
       <div className="flex items-center gap-2">
         <div className={`w-2 h-2 rounded-full ${mp.status === 'paid' ? 'bg-emerald-400' : 'bg-red-400'}`} />
-        <span className="text-sm font-semibold text-white">{mp.name}</span>
+        <span className="text-sm font-semibold text-ink">{mp.name}</span>
       </div>
-      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border ${mp.status === 'paid' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-red-500/10 text-red-400 border-red-500/20'}`}>
+      <span className={`text-xs font-bold px-2 py-0.5 rounded-lg border ${mp.status === 'paid' ? 'bg-emerald-500/10 text-brand border-emerald-500/20' : 'bg-red-500/10 text-danger border-red-500/20'}`}>
         {mp.status === 'paid' ? 'পরিশোধিত' : 'বকেয়া'}
       </span>
     </div>
@@ -318,23 +314,23 @@ const totalExpense =
         {/* Render Unpaid Dues */}
         {mp.dueMonths?.map((d, j) => (
           <div key={`unpaid-${j}`} className="flex justify-between">
-            <span className="text-xs text-red-400">
+            <span className="text-xs text-danger">
               {MONTH_NAMES[d.month - 1]} {d.year} (বকেয়া)
             </span>
-            <span className="text-xs font-bold text-red-400">{mp.monthlyAmount} ৳</span>
+            <span className="text-xs font-bold text-danger">{mp.monthlyAmount} ৳</span>
           </div>
         ))}
 
-        <div className="flex justify-between border-t border-white/5 pt-1">
-          <span className="text-xs text-slate-400">এই মাস ({MONTH_NAMES[sheet.month - 1]})</span>
-          <span className={`text-xs font-bold ${mp.status === 'paid' ? 'text-emerald-400' : 'text-red-400'}`}>
+        <div className="flex justify-between border-t border-line pt-1">
+          <span className="text-xs text-muted">এই মাস ({MONTH_NAMES[sheet.month - 1]})</span>
+          <span className={`text-xs font-bold ${mp.status === 'paid' ? 'text-brand' : 'text-danger'}`}>
             {mp.status === 'paid' ? `+${mp.monthlyAmount} ৳` : `${mp.monthlyAmount} ৳ due`}
           </span>
         </div>
 
-        <div className="flex justify-between border-t border-dotted border-white/10 pt-1">
-          <span className="text-xs font-bold text-white">মোট পরিশোধ (এই শিটে)</span>
-          <span className="text-xs font-black text-amber-400">
+        <div className="flex justify-between border-t border-dotted border-line pt-1">
+          <span className="text-xs font-bold text-ink">মোট পরিশোধ (এই শিটে)</span>
+          <span className="text-xs font-bold text-brand">
             {mp.paidInThisSheetAmount !== undefined ? mp.paidInThisSheetAmount : (((mp.paidDues?.length || 0) + (mp.status === 'paid' ? 1 : 0)) * mp.monthlyAmount)} ৳
           </span>
         </div>
@@ -342,14 +338,14 @@ const totalExpense =
     )}
 
     {/* Display amount */}
-    <p className="text-xs text-slate-500 mt-1 pl-4">{mp.displayAmount}</p>
+    <p className="text-xs text-muted mt-1 pl-4">{mp.displayAmount}</p>
   </div>
 ))}
 
           {/* Project Transactions */}
           {sheet.projectTransactions?.length > 0 && (
-            <div className="bg-slate-900/50 border border-white/5 rounded-2xl p-5">
-              <h2 className="text-base font-bold text-white mb-4">📁 প্রজেক্ট লেনদেন</h2>
+            <div className="panel p-5">
+              <h2 className="text-base font-bold text-ink mb-4">— প্রজেক্ট লেনদেন</h2>
               <div className="space-y-2 mb-3">
                 {sheet.projectTransactions.map((tx, i) => {
                   const txDate = new Date(tx.date);
@@ -357,19 +353,19 @@ const totalExpense =
                   const txYear = txDate.getFullYear();
                   const isDiff = txMonth !== sheet.month || txYear !== sheet.year;
                   return (
-                    <div key={i} className="flex items-center justify-between px-3 py-2 bg-slate-800/50 rounded-xl">
+                    <div key={i} className="flex items-center justify-between px-3 py-2 bg-mist rounded-lg">
                       <div>
-                        <p className="text-sm text-white">{tx.project?.name}</p>
-                        <p className="text-xs text-slate-400">
+                        <p className="text-sm text-ink">{tx.project?.name}</p>
+                        <p className="text-xs text-muted">
                           {tx.description}
-                          {isDiff && <span className="text-[10px] text-amber-400 ml-1.5 font-bold">({MONTH_NAMES[txMonth - 1]} {txYear} এর)</span>}
+                          {isDiff && <span className="text-xs text-brand ml-1.5 font-bold">({MONTH_NAMES[txMonth - 1]} {txYear} এর)</span>}
                         </p>
                       </div>
                       <div className="text-right">
-                        <p className={`text-sm font-bold ${tx.type === 'expense' ? 'text-red-400' : 'text-emerald-400'}`}>
+                        <p className={`text-sm font-bold ${tx.type === 'expense' ? 'text-danger' : 'text-brand'}`}>
                           {tx.type === 'expense' ? '-' : '+'}{Number(tx.amount).toFixed(0)} ৳
                         </p>
-                        <p className="text-xs text-slate-500">{tx.type === 'expense' ? 'ব্যয়' : tx.type === 'profit' ? 'মুনাফা' : 'ফেরত'}</p>
+                        <p className="text-xs text-muted">{tx.type === 'expense' ? 'ব্যয়' : tx.type === 'profit' ? 'মুনাফা' : 'ফেরত'}</p>
                       </div>
                     </div>
                   );
@@ -380,36 +376,36 @@ const totalExpense =
 
           {/* Salaries */}
           {sheet.salaries?.length > 0 && (
-            <div className="bg-slate-900/50 border border-white/5 rounded-2xl p-5">
-              <h2 className="text-base font-bold text-white mb-4">👔 বেতন</h2>
+            <div className="panel p-5">
+              <h2 className="text-base font-bold text-ink mb-4">বেতন</h2>
               <div className="space-y-2 mb-3">
                 {sheet.salaries.map((s, i) => {
                   const isDiff = s.month !== sheet.month || s.year !== sheet.year;
                   return (
-                    <div key={i} className="flex items-center justify-between px-3 py-2 bg-slate-800/50 rounded-xl">
+                    <div key={i} className="flex items-center justify-between px-3 py-2 bg-mist rounded-lg">
                       <div>
-                        <p className="text-sm text-white">
+                        <p className="text-sm text-ink">
                           {s.user?.name}
-                          {isDiff && <span className="text-[10px] text-amber-400 ml-1.5 font-bold">({MONTH_NAMES[s.month - 1]} {s.year} এর)</span>}
+                          {isDiff && <span className="text-xs text-brand ml-1.5 font-bold">({MONTH_NAMES[s.month - 1]} {s.year} এর)</span>}
                         </p>
-                        <p className="text-xs text-slate-400">{s.role}</p>
+                        <p className="text-xs text-muted">{s.role}</p>
                       </div>
-                      <p className="text-sm font-bold text-red-400">-{Number(s.amount).toFixed(0)} ৳</p>
+                      <p className="text-sm font-bold text-danger">-{Number(s.amount).toFixed(0)} ৳</p>
                     </div>
                   );
                 })}
               </div>
-              <div className="flex justify-between px-3 py-2 bg-red-500/5 border border-red-500/10 rounded-xl">
-                <span className="text-sm font-bold text-white">মোট বেতন</span>
-                <span className="text-sm font-black text-red-400">{Number(sheet.totalSalary).toFixed(0)} ৳</span>
+              <div className="flex justify-between px-3 py-2 bg-red-500/5 border border-red-500/10 rounded-lg">
+                <span className="text-sm font-bold text-ink">মোট বেতন</span>
+                <span className="text-sm font-bold text-danger">{Number(sheet.totalSalary).toFixed(0)} ৳</span>
               </div>
             </div>
           )}
 
           {/* General Expenses */}
           {sheet.expenses?.length > 0 && (
-            <div className="bg-slate-900/50 border border-white/5 rounded-2xl p-5">
-              <h2 className="text-base font-bold text-white mb-4">💸 সাধারণ খরচ তালিকা</h2>
+            <div className="panel p-5">
+              <h2 className="text-base font-bold text-ink mb-4">সাধারণ খরচ তালিকা</h2>
               <div className="space-y-2 mb-3">
                 {sheet.expenses.map((e, i) => {
                   const expDate = new Date(e.date);
@@ -417,80 +413,80 @@ const totalExpense =
                   const expYear = expDate.getFullYear();
                   const isDiff = expMonth !== sheet.month || expYear !== sheet.year;
                   return (
-                    <div key={i} className="flex items-center justify-between px-3 py-2 bg-slate-800/50 rounded-xl">
+                    <div key={i} className="flex items-center justify-between px-3 py-2 bg-mist rounded-lg">
                       <div>
-                        <p className="text-sm text-white">
+                        <p className="text-sm text-ink">
                           {e.title}
-                          {isDiff && <span className="text-[10px] text-amber-400 ml-1.5 font-bold">({MONTH_NAMES[expMonth - 1]} {expYear} এর)</span>}
+                          {isDiff && <span className="text-xs text-brand ml-1.5 font-bold">({MONTH_NAMES[expMonth - 1]} {expYear} এর)</span>}
                         </p>
-                        <p className="text-xs text-slate-400">{e.description || e.category}</p>
+                        <p className="text-xs text-muted">{e.description || e.category}</p>
                       </div>
-                      <p className="text-sm font-bold text-red-400">-{Number(e.amount).toFixed(0)} ৳</p>
+                      <p className="text-sm font-bold text-danger">-{Number(e.amount).toFixed(0)} ৳</p>
                     </div>
                   );
                 })}
               </div>
-              <div className="flex justify-between px-3 py-2 bg-red-500/5 border border-red-500/10 rounded-xl">
-                <span className="text-sm font-bold text-white">মোট সাধারণ খরচ</span>
-                <span className="text-sm font-black text-red-400">-{Number(sheet.totalGeneralExpense).toFixed(0)} ৳</span>
+              <div className="flex justify-between px-3 py-2 bg-red-500/5 border border-red-500/10 rounded-lg">
+                <span className="text-sm font-bold text-ink">মোট সাধারণ খরচ</span>
+                <span className="text-sm font-bold text-danger">-{Number(sheet.totalGeneralExpense).toFixed(0)} ৳</span>
               </div>
             </div>
           )}
 
           {/* Monthly Summary */}
-          <div className="bg-slate-900/50 border border-white/5 rounded-2xl p-5">
-            <h2 className="text-base font-bold text-white mb-4">📊 মাসিক সারসংক্ষেপ</h2>
+          <div className="panel p-5">
+            <h2 className="text-base font-bold text-ink mb-4">মাসিক সারসংক্ষেপ</h2>
             <div className="space-y-2">
               {(() => {
                 const summaryItems = [
                   {
                     label: 'সদস্য চাঁদা',
                     value: `+${Number(sheet.totalMemberIncome).toFixed(0)} ৳`,
-                    color: 'text-emerald-400'
+                    color: 'text-brand'
                   },
                   {
                     label: 'জরিমানা আদায়',
                     value: `+${Number(sheet.totalFineIncome || 0).toFixed(0)} ৳`,
-                    color: 'text-emerald-400'
+                    color: 'text-brand'
                   }
                 ];
                 summaryItems.push(
                   {
                     label: 'প্রজেক্ট আয়',
                     value: `+${Number(sheet.totalProjectIncome).toFixed(0)} ৳`,
-                    color: 'text-emerald-400'
+                    color: 'text-brand'
                   },
                   {
                     label: 'মূলধন ফেরত',
                     value: `+${Number(sheet.totalCapitalReturn || 0).toFixed(0)} ৳`,
-                    color: 'text-blue-400'
+                    color: 'text-brand'
                   },
                   {
                     label: 'প্রজেক্ট বিনিয়োগ',
                     value: `-${Number(sheet.totalProjectExpense || 0).toFixed(0)} ৳`,
-                    color: 'text-red-400'
+                    color: 'text-danger'
                   },
                   {
                     label: 'বেতন',
                     value: `-${Number(sheet.totalSalary).toFixed(0)} ৳`,
-                    color: 'text-red-400'
+                    color: 'text-danger'
                   },
                   {
                     label: 'সাধারণ খরচ',
                     value: `-${Number(sheet.totalGeneralExpense || 0).toFixed(0)} ৳`,
-                    color: 'text-red-400'
+                    color: 'text-danger'
                   }
                 );
                 return summaryItems.map((item, i) => (
-                  <div key={i} className="flex justify-between px-4 py-2 bg-slate-800/50 rounded-xl">
-                    <span className="text-sm text-slate-300">{item.label}</span>
+                  <div key={i} className="flex justify-between px-4 py-2 bg-mist rounded-lg">
+                    <span className="text-sm text-ink">{item.label}</span>
                     <span className={`text-sm font-bold ${item.color}`}>{item.value}</span>
                   </div>
                 ));
               })()}
-              <div className="flex justify-between px-4 py-3 bg-slate-700/50 rounded-xl border border-white/10 mt-2">
-                <span className="text-sm font-bold text-white">নিট এই মাসে</span>
-                <span className={`text-sm font-black ${totalIncome - totalExpense >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+              <div className="flex justify-between px-4 py-3 bg-mint rounded-lg border border-line mt-2">
+                <span className="text-sm font-bold text-ink">নিট এই মাসে</span>
+                <span className={`text-sm font-bold ${totalIncome - totalExpense >= 0 ? 'text-brand' : 'text-danger'}`}>
                   {totalIncome - totalExpense >= 0 ? '+' : ''}{(totalIncome - totalExpense).toFixed(0)} ৳
                 </span>
               </div>
@@ -498,24 +494,24 @@ const totalExpense =
           </div>
 
           {/* Overall Fund Status */}
-          <div className="bg-gradient-to-br from-amber-500/10 to-orange-500/5 border border-amber-500/20 rounded-2xl p-5">
-            <h2 className="text-base font-bold text-white mb-4">🏦 সামগ্রিক ফান্ড অবস্থা</h2>
+          <div className="bg-sand border border-amber-500/20 rounded-2xl p-5">
+            <h2 className="text-base font-bold text-ink mb-4">সামগ্রিক ফান্ড অবস্থা</h2>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {[
-                { label: 'আগের ব্যালেন্স', value: `${Number(sheet.previousBalance).toFixed(0)} ৳`, color: 'text-slate-300' },
-                { label: 'হাতে নগদ', value: `${Number(sheet.cashInHand).toFixed(0)} ৳`, color: 'text-emerald-400' },
-                { label: 'বিনিয়োগকৃত', value: `${Number(sheet.totalInvested).toFixed(0)} ৳`, color: 'text-blue-400' },
+                { label: 'আগের ব্যালেন্স', value: `${Number(sheet.previousBalance).toFixed(0)} ৳`, color: 'text-ink' },
+                { label: 'হাতে নগদ', value: `${Number(sheet.cashInHand).toFixed(0)} ৳`, color: 'text-brand' },
+                { label: 'বিনিয়োগকৃত', value: `${Number(sheet.totalInvested).toFixed(0)} ৳`, color: 'text-brand' },
               ].map((item, i) => (
-                <div key={i} className="text-center bg-slate-800/50 rounded-xl p-4">
-                  <p className={`text-xl font-black ${item.color}`}>{item.value}</p>
-                  <p className="text-xs text-slate-400 mt-1">{item.label}</p>
+                <div key={i} className="text-center bg-mist rounded-lg p-4">
+                  <p className={`text-xl font-bold ${item.color}`}>{item.value}</p>
+                  <p className="text-xs text-muted mt-1">{item.label}</p>
                 </div>
               ))}
             </div>
             <div className="mt-3 flex justify-center">
-              <div className="text-center bg-amber-500/10 border border-amber-500/20 rounded-xl px-8 py-3">
-                <p className="text-2xl font-black text-amber-400">{Number(sheet.totalAsset).toFixed(0)} ৳</p>
-                <p className="text-xs text-slate-400 mt-1">মোট সম্পদ</p>
+              <div className="text-center bg-sand border border-amber-500/20 rounded-lg px-8 py-3">
+                <p className="text-2xl font-bold text-brand">{Number(sheet.totalAsset).toFixed(0)} ৳</p>
+                <p className="text-xs text-muted mt-1">মোট সম্পদ</p>
               </div>
             </div>
           </div>
@@ -523,7 +519,7 @@ const totalExpense =
           {/* Footer */}
           {sheet.publishedAt && (
             <div className="text-center py-3">
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-muted">
                 প্রকাশিত: {new Date(sheet.publishedAt).toLocaleDateString('bn-BD')}
               </p>
             </div>
@@ -532,6 +528,6 @@ const totalExpense =
         </div>
         </div>
       </div>
-    
+
   );
 }

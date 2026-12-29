@@ -13,56 +13,53 @@ export class SettingsService {
 
   // Opening balance set করো
   async setOpeningBalance(dto: OpeningBalanceDto, adminId: number) {
-  let settings = await this.settingsRepo.find({
-  order: { id: 'DESC' },
-  take: 1,
-});
+    const settings = await this.settingsRepo.find({
+      order: { id: 'DESC' },
+      take: 1,
+    });
 
-const latest = settings[0];
+    const latest = settings[0];
 
-if (latest) {
-  await this.settingsRepo.update(
-    latest.id,
-    {
-      ...dto,
-      setBy: adminId,
-    },
-  );
-} else {
-  const newSettings = this.settingsRepo.create({
-    ...dto,
-    setBy: adminId,
-  });
+    if (latest) {
+      await this.settingsRepo.update(latest.id, {
+        ...dto,
+        setBy: adminId,
+      });
+    } else {
+      const newSettings = this.settingsRepo.create({
+        ...dto,
+        setBy: adminId,
+      });
 
-  await this.settingsRepo.save(newSettings);
-}
-  return {
-    message: 'Opening balance set successfully',
-    data: await this.getSettings(),
-  };
-}
-  // Settings দেখো
-async getSettings() {
-  const settings = await this.settingsRepo.find({
-    order: { id: 'DESC' },
-    take: 1,
-  });
-
-  const latest = settings[0];
-
-  if (!latest) {
+      await this.settingsRepo.save(newSettings);
+    }
     return {
-      openingCashInHand: 0,
-      openingTotalInvested: 0,
-      openingTotalProfit: 0,
-      openingMonth: 1,
-      openingYear: new Date().getFullYear(),
+      message: 'Opening balance set successfully',
+      data: await this.getSettings(),
     };
   }
+  // Settings দেখো
+  async getSettings() {
+    const settings = await this.settingsRepo.find({
+      order: { id: 'DESC' },
+      take: 1,
+    });
 
-  return latest;
-}
+    const latest = settings[0];
+
+    if (!latest) {
+      return {
+        openingCashInHand: 0,
+        openingTotalInvested: 0,
+        openingTotalProfit: 0,
+        openingMonth: 1,
+        openingYear: new Date().getFullYear(),
+      };
+    }
+
+    return latest;
+  }
   async resetSettings() {
-  await this.settingsRepo.query('DELETE FROM settings');
-}
+    await this.settingsRepo.query('DELETE FROM settings');
+  }
 }

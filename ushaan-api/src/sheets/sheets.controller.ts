@@ -1,4 +1,17 @@
-import { Controller, Get, Post, Patch, Delete, Body, Param, Query, Request, ParseIntPipe, UseGuards } from '@nestjs/common';
+import type { AuthenticatedRequest } from '../auth/authenticated-request';
+import {
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Delete,
+  Body,
+  Param,
+  Query,
+  Request,
+  ParseIntPipe,
+  UseGuards,
+} from '@nestjs/common';
 import { SheetsService } from './sheets.service';
 import { CreateSheetDto } from './dto/create-sheet.dto';
 import { Roles } from '../auth/roles.decorator';
@@ -12,14 +25,20 @@ export class SheetsController {
   // ✅ Accountant — sheet generate করো
   @Post('generate')
   @Roles('accountant', 'admin')
-  generateSheet(@Body() dto: CreateSheetDto, @Request() req) {
+  generateSheet(
+    @Body() dto: CreateSheetDto,
+    @Request() req: AuthenticatedRequest,
+  ) {
     return this.sheetsService.generateSheet(dto, req.user.id);
   }
 
   // ✅ Accountant — sheet publish করো
   @Patch(':id/publish')
   @Roles('accountant', 'admin')
-  publishSheet(@Param('id', ParseIntPipe) id: number, @Request() req) {
+  publishSheet(
+    @Param('id', ParseIntPipe) id: number,
+    @Request() req: AuthenticatedRequest,
+  ) {
     return this.sheetsService.publishSheet(id, req.user.id);
   }
 

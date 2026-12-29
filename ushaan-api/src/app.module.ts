@@ -18,7 +18,6 @@ import { NoticesModule } from './notices/notices.module';
 import { FinesModule } from './fines/fines.module';
 import { ReportsModule } from './reports/reports.module';
 
-
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
@@ -31,11 +30,15 @@ import { ReportsModule } from './reports/reports.module';
         username: configService.get('DB_USERNAME'),
         password: configService.get('DB_PASSWORD'),
         database: configService.get('DB_NAME'),
-        ssl: configService.get('DB_HOST') === 'localhost' || configService.get('DB_HOST') === '127.0.0.1'
-          ? false
-          : { rejectUnauthorized: false },
+        ssl:
+          configService.get('DB_HOST') === 'localhost' ||
+          configService.get('DB_HOST') === '127.0.0.1'
+            ? false
+            : { rejectUnauthorized: false },
         autoLoadEntities: true,
-        synchronize: true,
+        synchronize: configService.get('DB_SYNCHRONIZE') !== 'false',
+        poolSize: Number(configService.get('DB_POOL_SIZE')) || 5,
+        extra: { idleTimeoutMillis: 30000 },
       }),
       inject: [ConfigService],
     }),
@@ -46,7 +49,7 @@ import { ReportsModule } from './reports/reports.module';
     ProjectsModule,
     SalariesModule,
     SheetsModule,
-   
+
     SettingsModule,
     ExpensesModule,
     NotificationsModule,

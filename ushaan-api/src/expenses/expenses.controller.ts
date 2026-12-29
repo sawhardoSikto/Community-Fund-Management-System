@@ -1,4 +1,16 @@
-import { Controller, Get, Post, Delete, Body, Param, Query, Request, ParseIntPipe, UseGuards } from '@nestjs/common';
+import type { AuthenticatedRequest } from '../auth/authenticated-request';
+import {
+  Controller,
+  Get,
+  Post,
+  Delete,
+  Body,
+  Param,
+  Query,
+  Request,
+  ParseIntPipe,
+  UseGuards,
+} from '@nestjs/common';
 import { ExpensesService } from './expenses.service';
 import { CreateExpenseDto } from './dto/create-expense.dto';
 import { Roles } from '../auth/roles.decorator';
@@ -12,7 +24,7 @@ export class ExpensesController {
   // ✅ Accountant/Admin — expense add করো
   @Post()
   @Roles('accountant', 'admin')
-  create(@Body() dto: CreateExpenseDto, @Request() req) {
+  create(@Body() dto: CreateExpenseDto, @Request() req: AuthenticatedRequest) {
     return this.expensesService.create(dto, req.user.id);
   }
 

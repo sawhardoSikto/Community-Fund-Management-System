@@ -1,4 +1,19 @@
-import { Controller, Get, Post, Patch, Delete, Param, Body, ParseIntPipe, UseGuards, Request, UseInterceptors, UploadedFile } from '@nestjs/common';
+import type { User } from './entities/user.entity';
+import type { AuthenticatedRequest } from '../auth/authenticated-request';
+import {
+  Controller,
+  Get,
+  Query,
+  Patch,
+  Delete,
+  Param,
+  Body,
+  ParseIntPipe,
+  UseGuards,
+  Request,
+  UseInterceptors,
+  UploadedFile,
+} from '@nestjs/common';
 import { UsersService } from './users.service';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
@@ -14,23 +29,23 @@ export class UsersController {
   @Patch('profile')
   @UseInterceptors(FileInterceptor('photo', multerConfig))
   async updateProfile(
-    @Request() req,
-    @Body() body: any,
+    @Request() req: AuthenticatedRequest,
+    @Body() body: Partial<User>,
     @UploadedFile() file?: Express.Multer.File,
   ) {
     const userId = req.user.id;
-    
-    const updateData: any = {};
+
+    const updateData: Partial<User> = {};
     if (body.name !== undefined) updateData.name = body.name;
     if (body.phone !== undefined) updateData.phone = body.phone;
     if (body.nid !== undefined) updateData.nid = body.nid;
-    
+
     if (file) {
       updateData.photoUrl = `/uploads/${file.filename}`;
     }
-    
+
     const updatedUser = await this.usersService.update(userId, updateData);
-    
+
     return {
       message: 'Profile updated successfully',
       data: updatedUser,
@@ -40,8 +55,10 @@ export class UsersController {
   // Admin & Members — সব users দেখো
   @Get()
   @Roles('admin', 'accountant', 'general_secretary', 'member')
-  findAll() {
-    return this.usersService.findAll();
+  findAll(@Query('view') view?: string) {
+    if (view === 'directory' || view === 'shares')
+      return this.usersService.findDirectory(view);
+    return this.usersService.findAll(view === 'dues');
   }
 
   // Admin — একজন user দেখো
@@ -54,7 +71,7 @@ export class UsersController {
   // Admin — user update করো
   @Patch(':id')
   @Roles('admin')
-  update(@Param('id', ParseIntPipe) id: number, @Body() body: any) {
+  update(@Param('id', ParseIntPipe) id: number, @Body() body: Partial<User>) {
     return this.usersService.update(id, body);
   }
 

@@ -1,4 +1,13 @@
-import { Injectable, NotFoundException, BadRequestException, OnModuleInit, Inject, forwardRef } from '@nestjs/common';
+import { dueStart, indexCoverage, periodKey } from '../payments/coverage';
+import { monthlyTotals, publishedTotals, type FundTotals } from './fund-totals';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  OnModuleInit,
+  Inject,
+  forwardRef,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Cron } from '@nestjs/schedule';
@@ -11,7 +20,6 @@ import { UsersService } from '../users/users.service';
 import { SettingsService } from 'src/settings/settings.service';
 import { ExpensesService } from 'src/expenses/expenses.service';
 import { NotificationsService } from 'src/notifications/notifications.service';
-
 
 @Injectable()
 export class SheetsService implements OnModuleInit {
@@ -29,7 +37,7 @@ export class SheetsService implements OnModuleInit {
     @Inject(forwardRef(() => ExpensesService))
     private expensesService: ExpensesService, // ✅ নতুন
     private notificationsService: NotificationsService, // ✅ নতুন
-  ) { }
+  ) {}
 
   isMonthLocked(month: number, year: number): boolean {
     const now = new Date();
@@ -48,11 +56,15 @@ export class SheetsService implements OnModuleInit {
     const currentMonth = now.getMonth() + 1;
     const currentYear = now.getFullYear();
     try {
-      await this.getOrCreateDraftSheet(currentMonth, currentYear);
       await this.recalculateSheetCascade(currentMonth, currentYear);
-      console.log(`[SheetsService] Auto-initialized/recalculated sheet for ${currentMonth}/${currentYear}`);
+      console.log(
+        `[SheetsService] Auto-initialized/recalculated sheet for ${currentMonth}/${currentYear}`,
+      );
     } catch (err) {
-      console.error('[SheetsService] Failed to auto-initialize sheet on startup:', err);
+      console.error(
+        '[SheetsService] Failed to auto-initialize sheet on startup:',
+        err,
+      );
     }
   }
 
@@ -62,15 +74,22 @@ export class SheetsService implements OnModuleInit {
     const currentMonth = now.getMonth() + 1;
     const currentYear = now.getFullYear();
     try {
-      await this.getOrCreateDraftSheet(currentMonth, currentYear);
       await this.recalculateSheetCascade(currentMonth, currentYear);
-      console.log(`[SheetsService] Cron Job: Auto-generated sheet for ${currentMonth}/${currentYear}`);
+      console.log(
+        `[SheetsService] Cron Job: Auto-generated sheet for ${currentMonth}/${currentYear}`,
+      );
     } catch (err) {
-      console.error('[SheetsService] Cron Job: Failed to auto-generate sheet:', err);
+      console.error(
+        '[SheetsService] Cron Job: Failed to auto-generate sheet:',
+        err,
+      );
     }
   }
 
-  async getOrCreateDraftSheet(month: number, year: number): Promise<MonthlySheet> {
+  async getOrCreateDraftSheet(
+    month: number,
+    year: number,
+  ): Promise<MonthlySheet> {
     let sheet = await this.sheetRepo.findOne({ where: { month, year } });
     if (!sheet) {
       const previousSheet = await this.getPreviousSheet(month, year);
@@ -106,23 +125,59 @@ export class SheetsService implements OnModuleInit {
     return sheet;
   }
 
-  async recalculateSheetCascade(month: number, year: number) {
-    const sheet = await this.getOrCreateDraftSheet(month, year);
+  private async getMonthTotals(month: number, year: number) {
+    const [totals] = await this.sheetRepo.query<FundTotals[]>(monthlyTotals, [
+      month,
+      year,
+    ]);
+    return {
+      totalProjectIncome: Number(totals.profit),
+      totalCapitalReturn: Number(totals.returned),
+      totalProjectExpense: Number(totals.investment),
+      totalSalary: Number(totals.salary),
+      totalGeneralExpense: Number(totals.expenses),
+      totalInvested: Number(totals.invested),
+      activeInvested: Number(totals.active),
+    };
+  }
 
-    // ১. আগের ব্যালেন্স নির্ধারণ করো
-    const previousSheet = await this.getPreviousSheet(month, year);
-    const previousBalance = previousSheet
-      ? Number(previousSheet.cashInHand)
-      : Number((await this.settingsService.getSettings()).openingCashInHand);
+  private async previousBalance(month: number, year: number) {
+    const previous = await this.getPreviousSheet(month, year);
+    return Number(
+      previous?.cashInHand ??
+        (await this.settingsService.getSettings()).openingCashInHand,
+    );
+  }
 
-    // ২. মেম্বার পেমেন্ট ও জরিমানা আদায়
-    const payments = await this.paymentsService.getApprovedPaymentsCapturedInMonth(month, year);
+  async recalculateSheetCascade(
+    month: number,
+    year: number,
+    existing?: MonthlySheet,
+  ): Promise<MonthlySheet> {
+    const [sheet, previousBalance, payments, totals] = await Promise.all([
+      existing ?? this.getOrCreateDraftSheet(month, year),
+      this.previousBalance(month, year),
+      this.paymentsService.getApprovedPaymentsCapturedInMonth(month, year),
+      this.getMonthTotals(month, year),
+    ]);
+    const {
+      totalProjectIncome,
+      totalCapitalReturn,
+      totalProjectExpense,
+      totalSalary,
+      totalGeneralExpense,
+      totalInvested,
+      activeInvested,
+    } = totals;
+
     let totalMemberIncome = 0;
     let totalFineIncome = 0;
 
     for (const p of payments) {
-      const coveredMonths = p.coveredMonths ? JSON.parse(p.coveredMonths) : [];
-      
+      const coveredMonths = p.coveredMonths
+        ? (JSON.parse(p.coveredMonths) as unknown[])
+        : [];
+
       if (coveredMonths.length > 0) {
         const monthlyAmount = p.user?.monthlyAmount || 200;
         const monthlyTotal = coveredMonths.length * monthlyAmount;
@@ -144,53 +199,41 @@ export class SheetsService implements OnModuleInit {
       }
     }
 
-    // ৩. প্রজেক্ট প্রফিট
-    const projectIncomes = await this.projectsService.getProjectIncomeByMonth(month, year);
-    const totalProjectIncome = projectIncomes.reduce((sum, p) => sum + Number(p.amount), 0);
-
-    // ৪. প্রজেক্ট ক্যাপিটাল রিটার্ন
-    const capitalReturns = await this.projectsService.getCapitalReturnByMonth(month, year);
-    const totalCapitalReturn = capitalReturns.reduce((sum, r) => sum + Number(r.amount), 0);
-
-    // ৫. প্রজেক্ট ব্যয় (বিনিয়োগ)
-    const projectExpenses = await this.projectsService.getProjectExpenseByMonth(month, year);
-    const totalProjectExpense = projectExpenses.reduce((sum, e) => sum + Number(e.amount), 0);
-
-    // ৬. বেতন
-    const salaries = await this.salariesService.getSalariesByMonth(month, year);
-    const totalSalary = salaries.reduce((sum, s) => sum + Number(s.amount), 0);
-
-    // ৭. সাধারণ খরচ
-    const totalGeneralExpense = await this.expensesService.getTotalExpenseByMonth(month, year);
-
     // ৮. হিসাব
-    const cashInHand = previousBalance
-      + totalMemberIncome
-      + totalFineIncome
-      + totalProjectIncome
-      + totalCapitalReturn
-      - totalSalary
-      - totalProjectExpense
-      - totalGeneralExpense;
+    const cashInHand =
+      previousBalance +
+      totalMemberIncome +
+      totalFineIncome +
+      totalProjectIncome +
+      totalCapitalReturn -
+      totalSalary -
+      totalProjectExpense -
+      totalGeneralExpense;
 
-    const totalInvested = await this.projectsService.getOverallInvestedAmount();
-    const activeInvested = await this.projectsService.getActiveInvestedAmount();
     const totalAsset = cashInHand + activeInvested;
 
-    // ৯. আপডেট করো
-    sheet.previousBalance = previousBalance;
-    sheet.totalMemberIncome = totalMemberIncome;
-    sheet.totalFineIncome = totalFineIncome;
-    sheet.totalProjectIncome = totalProjectIncome;
-    sheet.totalCapitalReturn = totalCapitalReturn;
-    sheet.totalProjectExpense = totalProjectExpense;
-    sheet.totalSalary = totalSalary;
-    sheet.totalGeneralExpense = totalGeneralExpense;
-    sheet.cashInHand = cashInHand;
-    sheet.totalInvested = totalInvested;
-    sheet.totalAsset = totalAsset;
-
-    await this.sheetRepo.save(sheet);
+    const values = {
+      previousBalance,
+      totalMemberIncome,
+      totalFineIncome,
+      totalProjectIncome,
+      totalCapitalReturn,
+      totalProjectExpense,
+      totalSalary,
+      totalGeneralExpense,
+      cashInHand,
+      totalInvested,
+      totalAsset,
+    };
+    // A read of an unchanged sheet must not issue an UPDATE or a save-time SELECT.
+    if (
+      (Object.keys(values) as (keyof typeof values)[]).some(
+        (key) => Number(sheet[key]) !== values[key],
+      )
+    ) {
+      await this.sheetRepo.update(sheet.id, values);
+      Object.assign(sheet, values);
+    }
 
     // ১০. ক্যাসকেড (পরবর্তী মাসের শিট থাকলে তা-ও আপডেট করো)
     let nextMonth = month + 1;
@@ -199,10 +242,13 @@ export class SheetsService implements OnModuleInit {
       nextMonth = 1;
       nextYear += 1;
     }
-    const nextSheet = await this.sheetRepo.findOne({ where: { month: nextMonth, year: nextYear } });
+    const nextSheet = await this.sheetRepo.findOne({
+      where: { month: nextMonth, year: nextYear },
+    });
     if (nextSheet) {
-      await this.recalculateSheetCascade(nextMonth, nextYear);
+      await this.recalculateSheetCascade(nextMonth, nextYear, nextSheet);
     }
+    return sheet;
   }
 
   // Sheet generate করো (draft)
@@ -211,73 +257,46 @@ export class SheetsService implements OnModuleInit {
       where: { month: dto.month, year: dto.year },
     });
     if (existing) {
-      await this.recalculateSheetCascade(dto.month, dto.year);
-      const updated = await this.sheetRepo.findOne({ where: { month: dto.month, year: dto.year } });
+      await this.recalculateSheetCascade(dto.month, dto.year, existing);
+      const updated = await this.sheetRepo.findOne({
+        where: { month: dto.month, year: dto.year },
+      });
       return { message: 'Sheet updated successfully', data: updated };
     }
 
-    // ১. Member payments
-    const payments = await this.paymentsService.getApprovedPaymentsCapturedInMonth(
-      dto.month, dto.year
-    );
+    const [payments, previousBalance, totals] = await Promise.all([
+      this.paymentsService.getApprovedPaymentsCapturedInMonth(
+        dto.month,
+        dto.year,
+      ),
+      this.previousBalance(dto.month, dto.year),
+      this.getMonthTotals(dto.month, dto.year),
+    ]);
+    const {
+      totalProjectIncome,
+      totalCapitalReturn,
+      totalProjectExpense,
+      totalSalary,
+      totalGeneralExpense,
+      totalInvested,
+      activeInvested,
+    } = totals;
     const totalMemberIncome = payments.reduce(
-      (sum, p) => sum + Number(p.amount), 0
-    );
-
-    // ২. Project income (profit + capital_return)
-    const projectIncomes = await this.projectsService.getProjectIncomeByMonth(
-      dto.month, dto.year
-    );
-    const totalProjectIncome = projectIncomes.reduce(
-      (sum, t) => sum + Number(t.amount), 0
-    );
-    const capitalReturns = await this.projectsService.getCapitalReturnByMonth(
-      dto.month,
-      dto.year,
-    );
-
-    const totalCapitalReturn = capitalReturns.reduce(
-      (sum, t) => sum + Number(t.amount),
+      (sum, p) => sum + Number(p.amount),
       0,
     );
-    // ✅ ৩. Project expense (invest) — এই মাসে কত invest হয়েছে
-    const projectExpenses = await this.projectsService.getProjectExpenseByMonth(
-      dto.month, dto.year
-    );
-    const totalProjectExpense = projectExpenses.reduce(
-      (sum, t) => sum + Number(t.amount), 0
-    );
-
-    // ৪. Salary
-    const salaries = await this.salariesService.getSalariesByMonth(
-      dto.month, dto.year
-    );
-    const totalSalary = salaries.reduce(
-      (sum, s) => sum + Number(s.amount), 0
-    );
-    // ✅ General Expense
-    const totalGeneralExpense = await this.expensesService.getTotalExpenseByMonth(
-      dto.month, dto.year
-    );
-
-    // ৫. Previous balance
-    const previousSheet = await this.getPreviousSheet(dto.month, dto.year);
-    const previousBalance = previousSheet
-      ? Number(previousSheet.cashInHand)
-      : Number((await this.settingsService.getSettings()).openingCashInHand);
 
     // ✅ ৬. Cash in Hand = previous + member + project income - salary - project expense
-    const cashInHand = previousBalance
-      + totalMemberIncome
-      + totalProjectIncome
-      + totalCapitalReturn
-      - totalSalary
-      - totalProjectExpense
-      - totalGeneralExpense;
+    const cashInHand =
+      previousBalance +
+      totalMemberIncome +
+      totalProjectIncome +
+      totalCapitalReturn -
+      totalSalary -
+      totalProjectExpense -
+      totalGeneralExpense;
 
     // ✅ ৭. Total Invested = সব project এ stillOutside
-    const totalInvested = await this.projectsService.getOverallInvestedAmount();
-    const activeInvested = await this.projectsService.getActiveInvestedAmount();
 
     // ✅ ৮. Total Asset
     const totalAsset = cashInHand + activeInvested;
@@ -316,24 +335,31 @@ export class SheetsService implements OnModuleInit {
     sheet.publishedAt = new Date();
     await this.sheetRepo.save(sheet);
 
-    const users = await this.usersService.findAll();
-    for (const user of users) {
-      await this.notificationsService.createIfNotExists(
-        user.id,
-        `${sheet.month}/${sheet.year} মাসের শীট প্রকাশ করা হয়েছে।`,
-      );
-    }
+    const recipients = await this.usersService.findRecipients();
+    await this.notificationsService.notifyMany(
+      recipients.map((user) => user.id),
+      `${sheet.month}/${sheet.year} মাসের শীট প্রকাশ করা হয়েছে।`,
+      true,
+    );
 
     return { message: 'Sheet published successfully', data: sheet };
   }
 
-  async ensureCurrentMonthSheet(): Promise<MonthlySheet> {
+  // Share only overlapping reads. Mutations always run their own recalculation.
+  private readonly refreshing = new Map<number, Promise<MonthlySheet>>();
+
+  ensureCurrentMonthSheet(): Promise<MonthlySheet> {
     const now = new Date();
-    const currentMonth = now.getMonth() + 1;
-    const currentYear = now.getFullYear();
-    const sheet = await this.getOrCreateDraftSheet(currentMonth, currentYear);
-    await this.recalculateSheetCascade(currentMonth, currentYear);
-    return sheet;
+    const month = now.getMonth() + 1;
+    const year = now.getFullYear();
+    const key = periodKey(month, year);
+    const pending = this.refreshing.get(key);
+    if (pending) return pending;
+    const refresh = this.recalculateSheetCascade(month, year).finally(() =>
+      this.refreshing.delete(key),
+    );
+    this.refreshing.set(key, refresh);
+    return refresh;
   }
 
   // সব sheets দেখো
@@ -350,162 +376,167 @@ export class SheetsService implements OnModuleInit {
     const sheet = await this.sheetRepo.findOne({ where: { id } });
     if (!sheet) throw new NotFoundException('Sheet not found');
 
-    // Full details load করো
-    const payments = await this.paymentsService.getApprovedPaymentsCapturedInMonth(
-      sheet.month, sheet.year
-    );
-    const [projectIncomes, projectExpenses, capitalReturns] = await Promise.all([
-      this.projectsService.getProjectIncomeByMonth(sheet.month, sheet.year),
-      this.projectsService.getProjectExpenseByMonth(sheet.month, sheet.year),
-      this.projectsService.getCapitalReturnByMonth(sheet.month, sheet.year),
-    ]);
+    const { month, year } = sheet;
+    const [projectTransactions, salaries, expenses, users, history] =
+      await Promise.all([
+        this.projectsService.getTransactionsByMonth(month, year),
+        this.salariesService.getSalariesByMonth(month, year),
+        this.expensesService.getExpensesByMonthCaptured(month, year),
+        this.usersService.findSheetMembers(),
+        this.paymentsService.getSheetPaymentData(),
+      ]);
 
-    const projectTransactions = [
-      ...projectIncomes,
-      ...projectExpenses,
-      ...capitalReturns,
-    ].sort(
-      (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
-    );
-
-    const salaries = await this.salariesService.getSalariesByMonth(
-      sheet.month, sheet.year
+    // Preserve the previous type order for transactions on the same date.
+    const priority = { profit: 0, expense: 1, capital_return: 2 };
+    projectTransactions.sort(
+      (a, b) =>
+        new Date(b.date).getTime() - new Date(a.date).getTime() ||
+        priority[a.type] - priority[b.type],
     );
 
-    const expenses = await this.expensesService.getExpensesByMonthCaptured(
-      sheet.month, sheet.year
-    );
+    const memberPaymentStatus = users.map((member) => {
+      const memberApprovedPayments = history.payments.get(member.id) ?? [];
+      const coverage = indexCoverage(memberApprovedPayments);
+      const paidDues: { month: number; year: number }[] = [];
+      const unpaidDues: { month: number; year: number }[] = [];
+      const paidDuesInThisSheet: { month: number; year: number }[] = [];
 
-    // সব users এর payment status
-    const allUsers = await this.usersService.findAll();
-    const users = allUsers.filter(u => u.isApproved);
+      // Trace from member join date to this sheet's month/year (exclusive)
+      const start = dueStart(
+        member.createdAt,
+        history.openings.get(member.id)?.[0],
+        history.settings,
+      );
+      let checkMonth = start.month;
+      let checkYear = start.year;
 
-    // Member payment status এ due months দেখাও
-    const memberPaymentStatus = await Promise.all(
-      users.map(async (member) => {
-        // Find all approved payments for this user
-        const memberApprovedPayments = await this.paymentsService.getApprovedPaymentsForUser(member.id);
+      while (
+        checkYear < sheet.year ||
+        (checkYear === sheet.year && checkMonth < sheet.month)
+      ) {
+        const coveringPayment = coverage.get(periodKey(checkMonth, checkYear));
 
-        const paidDues: { month: number; year: number }[] = [];
-        const unpaidDues: { month: number; year: number }[] = [];
-        const paidDuesInThisSheet: { month: number; year: number }[] = [];
-
-        // Trace from member join date to this sheet's month/year (exclusive)
-        const start = await this.paymentsService.getDueStartMonthAndYear(member.id, new Date(member.createdAt));
-        let checkMonth = start.month;
-        let checkYear = start.year;
-
-        while (checkYear < sheet.year || (checkYear === sheet.year && checkMonth < sheet.month)) {
-          const coveringPayment = memberApprovedPayments.find(p =>
-            this.paymentsService.paymentCoversMonth(p, checkMonth, checkYear)
-          );
-
-          if (coveringPayment) {
-            // Determine the capture date of the payment
-            const capYear = coveringPayment.capturedInYear ?? coveringPayment.year;
-            const capMonth = coveringPayment.capturedInMonth ?? coveringPayment.month;
-            // If captured on or before the sheet date, consider it paid for that month
-            if (capYear < sheet.year || (capYear === sheet.year && capMonth <= sheet.month)) {
-              paidDues.push({ month: checkMonth, year: checkYear });
-              if (capYear === sheet.year && capMonth === sheet.month) {
-                paidDuesInThisSheet.push({ month: checkMonth, year: checkYear });
-              }
-            } else {
-              // Captured after the sheet date, still unpaid for this month
-              unpaidDues.push({ month: checkMonth, year: checkYear });
+        if (coveringPayment) {
+          // Determine the capture date of the payment
+          const capYear =
+            coveringPayment.capturedInYear ?? coveringPayment.year;
+          const capMonth =
+            coveringPayment.capturedInMonth ?? coveringPayment.month;
+          // If captured on or before the sheet date, consider it paid for that month
+          if (
+            capYear < sheet.year ||
+            (capYear === sheet.year && capMonth <= sheet.month)
+          ) {
+            paidDues.push({ month: checkMonth, year: checkYear });
+            if (capYear === sheet.year && capMonth === sheet.month) {
+              paidDuesInThisSheet.push({ month: checkMonth, year: checkYear });
             }
           } else {
-            // No payment covering this month
+            // Captured after the sheet date, still unpaid for this month
             unpaidDues.push({ month: checkMonth, year: checkYear });
           }
-
-          // Increment month/year
-          checkMonth++;
-          if (checkMonth > 12) {
-            checkMonth = 1;
-            checkYear++;
-          }
-        }
-
-        // Check if the current month is paid
-        const currentPayment = memberApprovedPayments.find(p =>
-          this.paymentsService.paymentCoversMonth(p, sheet.month, sheet.year)
-        );
-
-        const paidCurrent = !!currentPayment;
-        const paid = paidCurrent; // To maintain compatibility with existing frontend code
-
-        const paymentsInThisSheet = memberApprovedPayments.filter(p =>
-          p.capturedInMonth === sheet.month && p.capturedInYear === sheet.year
-        );
-        const paidInThisSheetAmount = paymentsInThisSheet.reduce((sum, p) => sum + Number(p.amount), 0);
-
-        let fineIncomeInThisSheetForUser = 0;
-        for (const p of paymentsInThisSheet) {
-          try {
-            const coveredMonths = p.coveredMonths
-              ? (typeof p.coveredMonths === 'string' ? JSON.parse(p.coveredMonths) : p.coveredMonths)
-              : [];
-            const monthlyAmountVal = Number(member.monthlyAmount || 200);
-            const monthlyTotal = coveredMonths.length * monthlyAmountVal;
-            const finePart = Number(p.amount) - monthlyTotal;
-            if (finePart > 0) {
-              fineIncomeInThisSheetForUser += finePart;
-            }
-          } catch {
-            // Ignore parse errors
-          }
-        }
-
-        const pendingFines = await this.paymentsService.getPendingFinesForUser(member.id);
-        const pendingFinesSum = pendingFines.reduce((sum, f) => sum + Number(f.amount), 0);
-
-        // Construct displayAmount
-        let displayAmount = '';
-        if (paidCurrent) {
-          const capYear = currentPayment.capturedInYear ?? currentPayment.year;
-          const capMonth = currentPayment.capturedInMonth ?? currentPayment.month;
-          const isCapturedLater = capYear > sheet.year || (capYear === sheet.year && capMonth > sheet.month);
-          const isCapturedEarlier = capYear < sheet.year || (capYear === sheet.year && capMonth < sheet.month);
-
-          if (isCapturedLater) {
-            displayAmount = `বকেয়া পরিশোধিত (${capMonth}/${capYear} শিটে)`;
-          } else if (isCapturedEarlier) {
-            displayAmount = 'অগ্রিম পরিশোধিত';
-          } else if (paidDuesInThisSheet.length > 0) {
-            displayAmount = `${member.monthlyAmount} × ${paidDuesInThisSheet.length} due + ${member.monthlyAmount} current = ${(paidDuesInThisSheet.length + 1) * member.monthlyAmount} ৳`;
-          } else {
-            displayAmount = `${member.monthlyAmount} current = ${member.monthlyAmount} ৳`;
-          }
         } else {
-          if (unpaidDues.length > 0) {
-            displayAmount = `${member.monthlyAmount} × ${unpaidDues.length} due + ${member.monthlyAmount} current due = ${(unpaidDues.length + 1) * member.monthlyAmount} ৳`;
-          } else {
-            displayAmount = `${member.monthlyAmount} ৳ due`;
+          // No payment covering this month
+          unpaidDues.push({ month: checkMonth, year: checkYear });
+        }
+
+        // Increment month/year
+        checkMonth++;
+        if (checkMonth > 12) {
+          checkMonth = 1;
+          checkYear++;
+        }
+      }
+
+      // Check if the current month is paid
+      const currentPayment = coverage.get(periodKey(sheet.month, sheet.year));
+
+      const paidCurrent = !!currentPayment;
+      const paid = paidCurrent; // To maintain compatibility with existing frontend code
+
+      const paymentsInThisSheet = memberApprovedPayments.filter(
+        (p) =>
+          p.capturedInMonth === sheet.month && p.capturedInYear === sheet.year,
+      );
+      const paidInThisSheetAmount = paymentsInThisSheet.reduce(
+        (sum, p) => sum + Number(p.amount),
+        0,
+      );
+
+      let fineIncomeInThisSheetForUser = 0;
+      for (const p of paymentsInThisSheet) {
+        try {
+          const coveredMonths = p.coveredMonths
+            ? typeof p.coveredMonths === 'string'
+              ? (JSON.parse(p.coveredMonths) as unknown[])
+              : p.coveredMonths
+            : [];
+          const monthlyAmountVal = Number(member.monthlyAmount || 200);
+          const monthlyTotal = coveredMonths.length * monthlyAmountVal;
+          const finePart = Number(p.amount) - monthlyTotal;
+          if (finePart > 0) {
+            fineIncomeInThisSheetForUser += finePart;
           }
+        } catch {
+          // Ignore parse errors
         }
+      }
 
-        if (fineIncomeInThisSheetForUser > 0) {
-          displayAmount += ` (+ জরিমানা: ${fineIncomeInThisSheetForUser} ৳)`;
-        } else if (pendingFinesSum > 0) {
-          displayAmount += ` (+ বকেয়া জরিমানা: ${pendingFinesSum} ৳)`;
+      const pendingFines = history.fines.get(member.id) ?? [];
+      const pendingFinesSum = pendingFines.reduce(
+        (sum, f) => sum + Number(f.amount),
+        0,
+      );
+
+      // Construct displayAmount
+      let displayAmount = '';
+      if (paidCurrent) {
+        const capYear = currentPayment.capturedInYear ?? currentPayment.year;
+        const capMonth = currentPayment.capturedInMonth ?? currentPayment.month;
+        const isCapturedLater =
+          capYear > sheet.year ||
+          (capYear === sheet.year && capMonth > sheet.month);
+        const isCapturedEarlier =
+          capYear < sheet.year ||
+          (capYear === sheet.year && capMonth < sheet.month);
+
+        if (isCapturedLater) {
+          displayAmount = `বকেয়া পরিশোধিত (${capMonth}/${capYear} শিটে)`;
+        } else if (isCapturedEarlier) {
+          displayAmount = 'অগ্রিম পরিশোধিত';
+        } else if (paidDuesInThisSheet.length > 0) {
+          displayAmount = `${member.monthlyAmount} × ${paidDuesInThisSheet.length} due + ${member.monthlyAmount} current = ${(paidDuesInThisSheet.length + 1) * member.monthlyAmount} ৳`;
+        } else {
+          displayAmount = `${member.monthlyAmount} current = ${member.monthlyAmount} ৳`;
         }
+      } else {
+        if (unpaidDues.length > 0) {
+          displayAmount = `${member.monthlyAmount} × ${unpaidDues.length} due + ${member.monthlyAmount} current due = ${(unpaidDues.length + 1) * member.monthlyAmount} ৳`;
+        } else {
+          displayAmount = `${member.monthlyAmount} ৳ due`;
+        }
+      }
 
-        return {
-          id: member.id,
-          name: member.name,
-          role: member.role,
-          monthlyAmount: member.monthlyAmount,
-          status: paid ? 'paid' : 'due',
-          payment: currentPayment || null,
-          dueMonths: unpaidDues,
-          paidDues: paidDues,
-          totalDue: unpaidDues.length * member.monthlyAmount,
-          displayAmount,
-          paidInThisSheetAmount,
-        };
-      })
-    );
+      if (fineIncomeInThisSheetForUser > 0) {
+        displayAmount += ` (+ জরিমানা: ${fineIncomeInThisSheetForUser} ৳)`;
+      } else if (pendingFinesSum > 0) {
+        displayAmount += ` (+ বকেয়া জরিমানা: ${pendingFinesSum} ৳)`;
+      }
+
+      return {
+        id: member.id,
+        name: member.name,
+        role: member.role,
+        monthlyAmount: member.monthlyAmount,
+        status: paid ? 'paid' : 'due',
+        payment: currentPayment || null,
+        dueMonths: unpaidDues,
+        paidDues: paidDues,
+        totalDue: unpaidDues.length * member.monthlyAmount,
+        displayAmount,
+        paidInThisSheetAmount,
+      };
+    });
 
     return {
       message: 'Sheet details fetched',
@@ -522,107 +553,44 @@ export class SheetsService implements OnModuleInit {
   // Month/Year দিয়ে sheet দেখো
   async findByMonth(month: number, year: number) {
     const sheet = await this.sheetRepo.findOne({ where: { month, year } });
-    if (!sheet) throw new NotFoundException(`Sheet for ${month}/${year} not found`);
+    if (!sheet)
+      throw new NotFoundException(`Sheet for ${month}/${year} not found`);
     return this.findOne(sheet.id);
   }
 
   // Overall Fund Status
   async getOverallStatus() {
     await this.ensureCurrentMonthSheet(); // ✅ সর্বদা চলতি মাসের শিট নিশ্চিত করো
-    const settings = await this.settingsService.getSettings();
+    const [settings, [totals]] = await Promise.all([
+      this.settingsService.getSettings(),
+      this.sheetRepo.query<
+        Array<FundTotals & { payments: string | null; loss: string | null }>
+      >(publishedTotals),
+    ]);
     const openingCashInHand = Number(settings.openingCashInHand || 0);
     const openingTotalProfit = Number(settings.openingTotalProfit || 0);
-
-    // ০. Find all published sheets to get their month and year
-    const publishedSheets = await this.sheetRepo.find({
-      where: { status: SheetStatus.PUBLISHED }
-    });
-    const publishedKeys = new Set(publishedSheets.map(s => `${s.month}-${s.year}`));
-
-    // ১. Approved member payments captured in published sheets
-    const paymentsRes = await this.paymentsService.getAllPayments();
-    const approvedPayments = (paymentsRes?.data || []).filter(p =>
-      p.status === 'approved' &&
-      p.capturedInMonth !== null &&
-      p.capturedInYear !== null &&
-      publishedKeys.has(`${p.capturedInMonth}-${p.capturedInYear}`)
-    );
-    const totalMemberIncome = approvedPayments.reduce((sum, p) => sum + Number(p.amount), 0);
-
-    // ২. Project statistics captured in published sheets
-    const projectsRes = await this.projectsService.findAll();
-    const projects = projectsRes?.data || [];
-
-    let totalProjectProfit = 0;
-    let totalCapitalReturn = 0;
-    let totalProjectExpense = 0;
-    let totalInvested = 0;
-    let activeInvested = 0;
-    let totalCapitalLoss = 0;
-
-    for (const p of projects) {
-      const openingInvested = Number(p.openingInvested || 0);
-      const txs = (p.transactions || []).filter(t =>
-        t.capturedInMonth !== null &&
-        t.capturedInYear !== null &&
-        publishedKeys.has(`${t.capturedInMonth}-${t.capturedInYear}`)
-      );
-
-      const totalExpense = txs
-        .filter(t => t.type === 'expense')
-        .reduce((sum, t) => sum + Number(t.amount), 0);
-
-      const totalProfit = txs
-        .filter(t => t.type === 'profit')
-        .reduce((sum, t) => sum + Number(t.amount), 0);
-
-      const capitalReturn = txs
-        .filter(t => t.type === 'capital_return')
-        .reduce((sum, t) => sum + Number(t.amount), 0);
-
-      totalProjectProfit += totalProfit;
-      totalCapitalReturn += capitalReturn;
-      totalProjectExpense += totalExpense;
-
-      const stillOutside = openingInvested + totalExpense - capitalReturn;
-      if (stillOutside > 0) {
-        totalInvested += stillOutside;
-        if (p.status === 'active') {
-          activeInvested += stillOutside;
-        } else if (p.status === 'completed') {
-          totalCapitalLoss += stillOutside;
-        }
-      }
-    }
-
-    // ৩. Salaries captured in published sheets
-    const salariesRes = await this.salariesService.findAll();
-    const approvedSalaries = (salariesRes?.data || []).filter(s =>
-      s.capturedInMonth !== null &&
-      s.capturedInYear !== null &&
-      publishedKeys.has(`${s.capturedInMonth}-${s.capturedInYear}`)
-    );
-    const totalSalary = approvedSalaries.reduce((sum, s) => sum + Number(s.amount), 0);
-
-    // ৪. General Expenses captured in published sheets
-    const expenses = await this.expensesService.findAll();
-    const approvedExpenses = (expenses || []).filter(e =>
-      e.capturedInMonth !== null &&
-      e.capturedInYear !== null &&
-      publishedKeys.has(`${e.capturedInMonth}-${e.capturedInYear}`)
-    );
-    const totalGeneralExpense = approvedExpenses.reduce((sum, e) => sum + Number(e.amount), 0);
+    const totalMemberIncome = Number(totals.payments);
+    const totalProjectProfit = Number(totals.profit);
+    const totalCapitalReturn = Number(totals.returned);
+    const totalSalary = Number(totals.salary);
+    const totalProjectExpense = Number(totals.investment);
+    const totalGeneralExpense = Number(totals.expenses);
+    const totalCapitalLoss = Number(totals.loss);
+    const totalInvested = Number(totals.invested);
+    const activeInvested = Number(totals.active);
 
     // ৫. Real-time calculations
-    const cashInHand = openingCashInHand
-      + totalMemberIncome
-      + totalProjectProfit
-      + totalCapitalReturn
-      - totalSalary
-      - totalProjectExpense
-      - totalGeneralExpense;
+    const cashInHand =
+      openingCashInHand +
+      totalMemberIncome +
+      totalProjectProfit +
+      totalCapitalReturn -
+      totalSalary -
+      totalProjectExpense -
+      totalGeneralExpense;
 
-    const totalProfit = openingTotalProfit + totalProjectProfit - totalCapitalLoss;
+    const totalProfit =
+      openingTotalProfit + totalProjectProfit - totalCapitalLoss;
     const totalAsset = cashInHand + activeInvested;
 
     return {
@@ -660,10 +628,17 @@ export class SheetsService implements OnModuleInit {
   private async getPreviousSheet(month: number, year: number) {
     let prevMonth = month - 1;
     let prevYear = year;
-    if (prevMonth === 0) { prevMonth = 12; prevYear--; }
+    if (prevMonth === 0) {
+      prevMonth = 12;
+      prevYear--;
+    }
 
     return this.sheetRepo.findOne({
-      where: { month: prevMonth, year: prevYear, status: SheetStatus.PUBLISHED },
+      where: {
+        month: prevMonth,
+        year: prevYear,
+        status: SheetStatus.PUBLISHED,
+      },
     });
   }
   async resetAll() {

@@ -1,4 +1,9 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+} from 'typeorm';
 
 @Entity()
 export class User {
@@ -11,7 +16,7 @@ export class User {
   @Column({ unique: true })
   email: string;
 
-  @Column()
+  @Column({ select: false })
   password: string;
 
   @Column({ nullable: true })
@@ -31,8 +36,8 @@ export class User {
   nid: string;
 
   // এখন
-@Column({ type: 'varchar', nullable: true })
-photoUrl: string | null;
+  @Column({ type: 'varchar', nullable: true })
+  photoUrl: string | null;
 
   @Column({ default: false })
   isVerified: boolean; // OTP verify হলে true
@@ -40,10 +45,10 @@ photoUrl: string | null;
   @Column({ default: false })
   isApproved: boolean; // Admin approve করলে true
 
-  @Column({ nullable: true, type: 'varchar' })
+  @Column({ select: false, nullable: true, type: 'varchar' })
   otp: string | null;
 
-  @Column({ nullable: true, type: 'timestamp' })
+  @Column({ select: false, nullable: true, type: 'timestamp' })
   otpExpiry: Date | null;
 
   @CreateDateColumn()

@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
+import Image from 'next/image';
 import api from "@/lib/api";
 import { useReactToPrint } from "react-to-print";
 import { MONTH_NAMES } from "@/lib/constants";
@@ -13,7 +14,7 @@ export default function MonthlySheetReport() {
   const [allSheets, setAllSheets] = useState([]);
   const [selectedSheetId, setSelectedSheetId] = useState("");
   const [sheet, setSheet] = useState(null);
-  
+
   const [loadingList, setLoadingList] = useState(true);
   const [loadingSheet, setLoadingSheet] = useState(false);
   const [error, setError] = useState("");
@@ -25,6 +26,7 @@ export default function MonthlySheetReport() {
         const sheets = res.data?.data || [];
         setAllSheets(sheets);
         if (sheets.length > 0) {
+          setLoadingSheet(true);
           setSelectedSheetId(sheets[0].id);
         }
       })
@@ -35,10 +37,9 @@ export default function MonthlySheetReport() {
   // Fetch specific sheet when selectedSheetId changes
   useEffect(() => {
     if (!selectedSheetId) return;
-    setLoadingSheet(true);
-    setError("");
-    
-    api.get(`/sheets/${selectedSheetId}`)
+    const controller = new AbortController();
+
+    api.get(`/sheets/${selectedSheetId}`, { signal: controller.signal })
       .then((res) => {
         const sheetData = res?.data?.data ?? res?.data ?? null;
         if (!sheetData || typeof sheetData !== 'object') {
@@ -48,9 +49,11 @@ export default function MonthlySheetReport() {
         }
       })
       .catch(() => {
+        if (controller.signal.aborted) return;
         setError('শিট লোড করতে সমস্যা হয়েছে।');
       })
-      .finally(() => setLoadingSheet(false));
+      .finally(() => { if (!controller.signal.aborted) setLoadingSheet(false); });
+    return () => controller.abort();
   }, [selectedSheetId]);
 
   const handleDownloadPDF = useReactToPrint({
@@ -73,7 +76,7 @@ export default function MonthlySheetReport() {
         <p className="text-slate-800 font-bold mb-4">কোনো শিট পাওয়া যায়নি</p>
         <button
           onClick={() => router.back()}
-          className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-xl transition-all"
+          className="px-6 py-2.5 bg-brand hover:bg-pine text-white text-sm font-bold rounded-xl transition-all"
         >
           পেছনে ফিরে যান
         </button>
@@ -92,14 +95,14 @@ export default function MonthlySheetReport() {
             </svg>
             পেছনে
           </button>
-          
+
           <div className="h-6 w-px bg-slate-300 hidden sm:block"></div>
-          
+
           <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-start">
             <span className="text-base font-bold text-slate-600 shrink-0">শিট নির্বাচন:</span>
             <select
               value={selectedSheetId}
-              onChange={(e) => setSelectedSheetId(e.target.value)}
+              onChange={e => { setLoadingSheet(true); setError(""); setSelectedSheetId(e.target.value); }}
               className="px-4 py-2 bg-white border border-slate-300 rounded-lg text-base font-bold text-slate-800 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all cursor-pointer flex-1 sm:flex-none sm:min-w-[180px]"
             >
               {allSheets.map((s) => (
@@ -115,7 +118,7 @@ export default function MonthlySheetReport() {
           <button
             onClick={handleDownloadPDF}
             disabled={loadingSheet || !sheet}
-            className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-sm font-bold rounded-lg transition-all shadow-sm"
+            className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-2 bg-brand hover:bg-pine disabled:opacity-50 text-white text-sm font-bold rounded-lg transition-all shadow-sm"
           >
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
@@ -129,7 +132,7 @@ export default function MonthlySheetReport() {
 
       {/* Printable Area Wrapper */}
       <div className="max-w-4xl mx-auto px-4 py-8 print:p-0 print:m-0 print:max-w-none">
-        
+
         {loadingSheet && !sheet ? (
           <div className="flex justify-center py-20 print:hidden">
             <span className="loading loading-spinner loading-lg text-emerald-500" />
@@ -137,9 +140,9 @@ export default function MonthlySheetReport() {
         ) : sheet ? (
           <div ref={printRef}>
             <div className="bg-white text-black p-1 sm:p-8 print:p-0">
-              
+
               <div className="text-center mb-6 sm:mb-8">
-                <img src="/ushaan.png" alt="Ushaan Logo" className="w-16 h-16 sm:w-20 sm:h-20 mx-auto mb-2 sm:mb-3" />
+                <Image width={80} height={80} unoptimized loading="eager" src="/ushaan.webp" alt="Ushaan Logo" className="w-16 h-16 sm:w-20 sm:h-20 mx-auto mb-2 sm:mb-3" />
                 <h1 className="text-xl sm:text-4xl font-bold">ঊষাণ</h1>
                 <p className="text-sm sm:text-lg mt-1 sm:mt-2">মাসিক হিসাব বিবরণী</p>
                 <p className="mt-1">{MONTH_NAMES[sheet.month - 1]} {sheet.year}</p>
@@ -254,7 +257,7 @@ export default function MonthlySheetReport() {
             </div>
           </div>
         ) : null}
-        
+
       </div>
     </div>
   );

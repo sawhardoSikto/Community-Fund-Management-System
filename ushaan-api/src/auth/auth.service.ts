@@ -29,9 +29,7 @@ export class AuthService {
 
     const hashedPassword = await bcrypt.hash(dto.password, 10);
 
-    const photoUrl = file
-      ? `/uploads/${file.filename}`
-      : null;
+    const photoUrl = file ? `/uploads/${file.filename}` : null;
 
     const userCount = await this.usersService.countUsers();
     const isFirstUser = userCount === 0;
@@ -62,20 +60,13 @@ export class AuthService {
     const user = await this.usersService.findByEmail(dto.email);
 
     if (!user) {
-      throw new UnauthorizedException(
-        'Invalid email or password',
-      );
+      throw new UnauthorizedException('Invalid email or password');
     }
 
-    const isMatch = await bcrypt.compare(
-      dto.password,
-      user.password,
-    );
+    const isMatch = await bcrypt.compare(dto.password, user.password);
 
     if (!isMatch) {
-      throw new UnauthorizedException(
-        'Invalid email or password',
-      );
+      throw new UnauthorizedException('Invalid email or password');
     }
 
     if (!user.isApproved) {
@@ -106,34 +97,19 @@ export class AuthService {
   }
 
   async forgotPassword(dto: ForgotPasswordDto) {
-    const user = await this.usersService.findByEmail(
-      dto.email,
-    );
+    const user = await this.usersService.findByEmail(dto.email);
 
     if (!user) {
-      throw new NotFoundException(
-        'User not found',
-      );
+      throw new NotFoundException('User not found');
     }
 
-    if (
-      user.phone !== dto.phone ||
-      user.nid !== dto.nid
-    ) {
-      throw new BadRequestException(
-        'Email, Phone or NID does not match',
-      );
+    if (user.phone !== dto.phone || user.nid !== dto.nid) {
+      throw new BadRequestException('Email, Phone or NID does not match');
     }
 
-    const hashedPassword = await bcrypt.hash(
-      dto.newPassword,
-      10,
-    );
+    const hashedPassword = await bcrypt.hash(dto.newPassword, 10);
 
-    await this.usersService.resetPassword(
-      user.id,
-      hashedPassword,
-    );
+    await this.usersService.resetPassword(user.id, hashedPassword);
 
     return {
       message: 'Password reset successful',
@@ -141,14 +117,10 @@ export class AuthService {
   }
 
   async getProfile(userId: number) {
-    const user = await this.usersService.findById(
-      userId,
-    );
+    const user = await this.usersService.findById(userId);
 
     if (!user) {
-      throw new NotFoundException(
-        'User not found',
-      );
+      throw new NotFoundException('User not found');
     }
 
     return {

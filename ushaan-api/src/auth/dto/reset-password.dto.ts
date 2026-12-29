@@ -1,4 +1,4 @@
-import { IsEmail, IsString, IsNotEmpty, MinLength, Length } from 'class-validator';
+import { IsEmail, IsString, MinLength, Length } from 'class-validator';
 
 export class ResetPasswordDto {
   @IsEmail()

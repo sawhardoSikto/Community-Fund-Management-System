@@ -1,13 +1,23 @@
-import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, JoinColumn, CreateDateColumn } from 'typeorm';
+import {
+  Entity,
+  Index,
+  PrimaryGeneratedColumn,
+  Column,
+  ManyToOne,
+  JoinColumn,
+  CreateDateColumn,
+} from 'typeorm';
 import { Project } from './project.entity';
 
 export enum TransactionType {
-  EXPENSE = 'expense',           // invest করা
-  PROFIT = 'profit',             // monthly profit
+  EXPENSE = 'expense', // invest করা
+  PROFIT = 'profit', // monthly profit
   CAPITAL_RETURN = 'capital_return', // আসল টাকা ফেরত
 }
 
 @Entity()
+@Index(['projectId'])
+@Index(['capturedInYear', 'capturedInMonth'])
 export class ProjectTransaction {
   @PrimaryGeneratedColumn()
   id: number;
@@ -39,7 +49,9 @@ export class ProjectTransaction {
   @CreateDateColumn()
   createdAt: Date;
 
-  @ManyToOne(() => Project, project => project.transactions, { onDelete: 'CASCADE' })
+  @ManyToOne(() => Project, (project) => project.transactions, {
+    onDelete: 'CASCADE',
+  })
   @JoinColumn({ name: 'projectId' })
   project: Project;
 }

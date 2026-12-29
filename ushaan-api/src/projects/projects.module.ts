@@ -15,7 +15,7 @@ import { SheetsModule } from '../sheets/sheets.module';
     NotificationsModule,
     UsersModule,
     forwardRef(() => SheetsModule),
-  ], // ✅ Project এবং ProjectTransaction entity, আর notificationsModule, usersModule  
+  ], // ✅ Project এবং ProjectTransaction entity, আর notificationsModule, usersModule
   controllers: [ProjectsController],
   providers: [ProjectsService],
   exports: [ProjectsService],

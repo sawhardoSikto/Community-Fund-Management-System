@@ -1,41 +1,25 @@
-import { Inter } from 'next/font/google';
+import '@fontsource-variable/noto-sans-bengali';
+import '@fontsource-variable/noto-serif-bengali';
 import './globals.css';
-import Navbar from '@/components/Navbar'
-
-const inter = Inter({ subsets: ['latin'] });
+import Navbar from '@/components/Navbar';
 
 export const metadata = {
-  title: {
-    default: 'ঊষাণ',
-    template: '%s | ঊষাণ',
-  },
+  title: { default: 'ঊষাণ', template: '%s | ঊষাণ' },
   description: 'ঊষাণ কমিউনিটি ফান্ড ম্যানেজমেন্ট সিস্টেম',
-  icons: {
-    icon: '/ushaan.png',
-    shortcut: '/ushaan.png',
-    apple: '/ushaan.png',
-  },
-}
+  icons: { icon: '/ushaan.webp', apple: '/ushaan.png' },
+};
+
 export default function RootLayout({ children }) {
   return (
-    <html lang="bn">
-      <body className={`${inter.className} bg-slate-950 min-h-screen flex flex-col`}>
+    <html lang="bn" data-theme="light">
+      <body className="min-h-dvh flex flex-col">
+        <a className="skip" href="#content">মূল অংশে যান</a>
         <Navbar />
-        <main className="flex-1">{children}</main>
-        <footer className="w-full border-t border-white/5 bg-slate-950/80 backdrop-blur-md py-6 mt-auto">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
+        <main id="content" className="flex-1">{children}</main>
+        <footer className="print:hidden border-t border-line">
+          <div className="shell flex flex-wrap justify-between gap-2 py-6 text-sm text-muted">
             <p>© {new Date().getFullYear()} ঊষাণ। সর্বস্বত্ব সংরক্ষিত।</p>
-            <p>
-              Developed by{' '}
-              <a
-                href="https://siktobiswas.netlify.app/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-amber-500 hover:text-amber-400 font-semibold transition-colors hover:underline"
-              >
-                Sikto Biswas
-              </a>
-            </p>
+            <p lang="en">Developed by <a className="font-semibold text-brand hover:underline" href="https://siktobiswas.netlify.app/" target="_blank" rel="noopener noreferrer">Sikto Biswas</a></p>
           </div>
         </footer>
       </body>

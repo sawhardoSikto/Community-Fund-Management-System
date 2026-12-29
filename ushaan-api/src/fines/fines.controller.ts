@@ -1,4 +1,15 @@
-import { Controller, Get, Post, Delete, Body, Param, ParseIntPipe, UseGuards, Request } from '@nestjs/common';
+import type { AuthenticatedRequest } from '../auth/authenticated-request';
+import {
+  Controller,
+  Get,
+  Post,
+  Delete,
+  Body,
+  Param,
+  ParseIntPipe,
+  UseGuards,
+  Request,
+} from '@nestjs/common';
 import { FinesService } from './fines.service';
 import { CreateFineDto } from './dto/create-fine.dto';
 import { Roles } from '../auth/roles.decorator';
@@ -7,7 +18,7 @@ import { RolesGuard } from '../auth/roles.guard';
 @Controller('fines')
 @UseGuards(RolesGuard)
 export class FinesController {
-  constructor(private readonly finesService: FinesService) { }
+  constructor(private readonly finesService: FinesService) {}
 
   @Post()
   @Roles('admin')
@@ -22,12 +33,12 @@ export class FinesController {
   }
 
   @Get('my/pending')
-  getMyPending(@Request() req) {
+  getMyPending(@Request() req: AuthenticatedRequest) {
     return this.finesService.findUserPending(req.user.id);
   }
 
   @Get('my')
-  getMyAll(@Request() req) {
+  getMyAll(@Request() req: AuthenticatedRequest) {
     return this.finesService.findUserAll(req.user.id);
   }
 

@@ -1,6 +1,12 @@
+import {
+  byMember,
+  dueStart,
+  indexCoverage,
+  periodKey,
+} from '../payments/coverage';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { User } from './entities/user.entity';
 import { Payment, PaymentStatus } from '../payments/entities/payment.entity';
 import { MemberOpeningBalance } from '../payments/entities/member-opening-balance.entity';
@@ -16,141 +22,123 @@ export class UsersService {
     @InjectRepository(MemberOpeningBalance)
     private openingBalanceRepo: Repository<MemberOpeningBalance>,
     private settingsService: SettingsService,
-  ) { }
+  ) {}
 
   async findByEmail(email: string): Promise<User | null> {
     const cleanEmail = email ? email.trim().toLowerCase() : '';
-    return this.userRepo.findOne({ where: { email: cleanEmail } });
+    return this.userRepo
+      .createQueryBuilder('member')
+      .addSelect('member.password')
+      .where('member.email = :email', { email: cleanEmail })
+      .getOne();
   }
 
   async findById(id: number): Promise<User | null> {
     return this.userRepo.findOne({ where: { id } });
   }
 
-  async calculateDueAmount(user: User): Promise<number> {
-    if (!user || !user.isApproved || !user.isVerified) {
-      return 0;
-    }
-
-    const userId = user.id;
-    const payments = await this.paymentRepo.find({
-      where: { userId },
-      order: { year: 'ASC', month: 'ASC' },
-    });
-
-    const now = new Date();
-    const currentMonth = now.getMonth() + 1;
-    const currentYear = now.getFullYear();
-
-    const opening = await this.openingBalanceRepo.findOne({ where: { userId } });
-    let startMonth = new Date(user.createdAt).getMonth() + 1;
-    let startYear = new Date(user.createdAt).getFullYear();
-    if (opening) {
-      let nextMonth = Number(opening.upToMonth) + 1;
-      let nextYear = Number(opening.upToYear);
-      if (nextMonth > 12) {
-        nextMonth = 1;
-        nextYear += 1;
-      }
-      startMonth = nextMonth;
-      startYear = nextYear;
-    }
-
-    const settings = await this.settingsService.getSettings();
-    if (settings) {
-      const systemStartMonth = Number(settings.openingMonth) || 1;
-      const systemStartYear = Number(settings.openingYear) || 2024;
-      if (
-        startYear < systemStartYear ||
-        (startYear === systemStartYear && startMonth < systemStartMonth)
-      ) {
-        startMonth = systemStartMonth;
-        startYear = systemStartYear;
-      }
-    }
-
-    const dueList: { month: number; year: number }[] = [];
-    let checkMonth = startMonth;
-    let checkYear = startYear;
-
-    while (
-      checkYear < currentYear ||
-      (checkYear === currentYear && checkMonth <= currentMonth)
-    ) {
-      const paid = payments.find((p) => {
-        if (p.status !== PaymentStatus.APPROVED && p.status !== PaymentStatus.PENDING) {
-          return false;
-        }
-        if (p.type === 'fine') {
-          if (!p.coveredMonths) {
-            return false;
-          }
-          try {
-            const covered = JSON.parse(p.coveredMonths);
-            if (!Array.isArray(covered) || covered.length === 0) {
-              return false;
-            }
-          } catch {
-            return false;
-          }
-        }
-        if (p.month === checkMonth && p.year === checkYear) {
-          return true;
-        }
-        if (!p.coveredMonths) {
-          return false;
-        }
-        try {
-          const coveredMonths = JSON.parse(p.coveredMonths);
-          return coveredMonths.some((covered) => covered.month === checkMonth && covered.year === checkYear);
-        } catch {
-          return false;
-        }
-      });
-
-      if (!paid) {
-        dueList.push({ month: checkMonth, year: checkYear });
-      }
-
-      checkMonth++;
-      if (checkMonth > 12) {
-        checkMonth = 1;
-        checkYear++;
-      }
-    }
-
-    return dueList.length * Number(user.monthlyAmount || 0);
+  findRecipients() {
+    return this.userRepo.find({ select: { id: true, monthlyAmount: true } });
   }
 
-  async findAll() {
-    const users = await this.userRepo.find({
+  findSheetMembers() {
+    return this.userRepo.find({
+      where: { isApproved: true },
       select: {
         id: true,
         name: true,
-        email: true,
-        phone: true,
         role: true,
         monthlyAmount: true,
-        nid: true,
-        photoUrl: true,
-        isVerified: true,
-        isApproved: true,
         createdAt: true,
       },
       order: { createdAt: 'DESC' },
     });
+  }
 
-    const usersWithDue = await Promise.all(
-      users.map(async (user) => {
-        const dueAmount = await this.calculateDueAmount(user);
-        return {
-          ...user,
-          dueAmount,
-        };
+  findDirectory(view: 'directory' | 'shares') {
+    return this.userRepo.find({
+      where: { isApproved: true },
+      select:
+        view === 'shares'
+          ? { isApproved: true, monthlyAmount: true }
+          : {
+              id: true,
+              name: true,
+              email: true,
+              phone: true,
+              role: true,
+              monthlyAmount: true,
+              isApproved: true,
+              isVerified: true,
+              photoUrl: true,
+            },
+      order: { createdAt: 'DESC' },
+    });
+  }
+
+  async findAll(duesOnly = false) {
+    const [users, payments, openings, settings] = await Promise.all([
+      this.userRepo.find({
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          phone: true,
+          role: true,
+          monthlyAmount: true,
+          nid: true,
+          photoUrl: true,
+          isVerified: true,
+          isApproved: true,
+          createdAt: true,
+        },
+        order: { createdAt: 'DESC' },
       }),
-    );
+      this.paymentRepo.find({
+        where: { status: In([PaymentStatus.APPROVED, PaymentStatus.PENDING]) },
+        select: {
+          userId: true,
+          month: true,
+          year: true,
+          type: true,
+          status: true,
+          coveredMonths: true,
+        },
+      }),
+      this.openingBalanceRepo.find({
+        select: { userId: true, upToMonth: true, upToYear: true },
+      }),
+      this.settingsService.getSettings(),
+    ]);
+    const paymentsByUser = byMember(payments);
+    const openingsByUser = byMember(openings);
+    const now = new Date();
+    const end = periodKey(now.getMonth() + 1, now.getFullYear());
 
-    return usersWithDue;
+    const results = users.map((user) => {
+      if (!user.isApproved || !user.isVerified)
+        return { ...user, dueAmount: 0 };
+      const start = dueStart(
+        user.createdAt,
+        openingsByUser.get(user.id)?.[0],
+        settings,
+      );
+      const covered = indexCoverage(paymentsByUser.get(user.id) ?? []);
+      let unpaid = 0;
+      for (let key = periodKey(start.month, start.year); key <= end; key++) {
+        if (!covered.has(key)) unpaid++;
+      }
+      return { ...user, dueAmount: unpaid * Number(user.monthlyAmount || 0) };
+    });
+    if (!duesOnly) return results;
+    return results
+      .filter((user) => user.isApproved && user.dueAmount > 0)
+      .map(({ id, name, isApproved, dueAmount }) => ({
+        id,
+        name,
+        isApproved,
+        dueAmount,
+      }));
   }
 
   async countUsers(): Promise<number> {
@@ -167,11 +155,19 @@ export class UsersService {
   }
 
   async verifyUser(userId: number) {
-    await this.userRepo.update(userId, { isVerified: true, otp: null, otpExpiry: null });
+    await this.userRepo.update(userId, {
+      isVerified: true,
+      otp: null,
+      otpExpiry: null,
+    });
   }
 
   async resetPassword(userId: number, hashedPassword: string) {
-    await this.userRepo.update(userId, { password: hashedPassword, otp: null, otpExpiry: null });
+    await this.userRepo.update(userId, {
+      password: hashedPassword,
+      otp: null,
+      otpExpiry: null,
+    });
   }
 
   async update(userId: number, data: Partial<User>) {
@@ -186,7 +182,8 @@ export class UsersService {
 
   // payment due reminder এর জন্য
   async findUnpaidMembers(paidUserIds: number[]) {
-    const query = this.userRepo.createQueryBuilder('user')
+    const query = this.userRepo
+      .createQueryBuilder('user')
       .where('user.isVerified = :verified', { verified: true });
 
     if (paidUserIds.length > 0) {

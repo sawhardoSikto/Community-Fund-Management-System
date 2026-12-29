@@ -1,70 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { DashboardHeader, FundSummary, DashboardTabs } from '@/components/Dashboard';
 import Link from "next/link";
+import PageLoading, { LoadError } from '@/components/PageLoading';
+import { usePortalPage, useVisiblePoll } from '@/lib/session';
 import api from "@/lib/api";
 import { MONTH_NAMES } from "@/lib/constants";
 import PaymentForm from "@/components/PaymentForm";
 import NoticeBoard from "@/components/NoticeBoard";
-
-const getTabIcon = (key, isActive) => {
-  const activeColor = isActive ? "text-white" : "text-slate-400 group-hover:text-white";
-  const className = `w-4.5 h-4.5 ${activeColor} transition-colors shrink-0`;
-  switch (key) {
-    case 'payments':
-      return (
-        <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
-        </svg>
-      );
-    case 'my-payment':
-      return (
-        <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-        </svg>
-      );
-    case 'manual':
-      return (
-        <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-        </svg>
-      );
-    case 'projects':
-      return (
-        <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
-        </svg>
-      );
-    case 'salary':
-      return (
-        <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-        </svg>
-      );
-    case 'sheets':
-      return (
-        <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-        </svg>
-      );
-    case 'expenses':
-      return (
-        <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M15 12H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z" />
-        </svg>
-      );
-    case 'settings':
-      return (
-        <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-          <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-        </svg>
-      );
-    default:
-      return null;
-  }
-};
 
 const getCategoryIcon = (category, className = "w-4 h-4 shrink-0") => {
   switch (category) {
@@ -127,7 +71,6 @@ const getTransactionTypeIcon = (type, className = "w-4 h-4 shrink-0") => {
   }
 };
 
-
 const PAYMENT_METHOD_LABELS = {
   bkash: "বিকাশ",
   nagad: "নগদ",
@@ -177,16 +120,11 @@ const formatPaymentBreakdown = (payment) => {
   return `${monthlyAmount} × ${dueCount} due + ${monthlyAmount} current = ${Number(payment.amount || monthlyAmount * coveredMonths.length).toFixed(0)} ৳`;
 };
 
-
-
-
 export default  function AccountantDashboard() {
-  const router = useRouter();
-  const [user, setUser] = useState(null);
   const [tab, setTab] = useState("payments");
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState({ show: false, msg: "", success: true });
-  
+
   const [expenses, setExpenses] = useState([]);
   const [expenseForm, setExpenseForm] = useState({
     title: '',
@@ -238,7 +176,7 @@ export default  function AccountantDashboard() {
     startDate: "",
     endDate: "",
   });
-  
+
 
   const [currentSettings, setCurrentSettings] = useState(null);
   const [settingsForm, setSettingsForm] = useState({
@@ -261,24 +199,13 @@ export default  function AccountantDashboard() {
   const [isAddTransactionOpen, setIsAddTransactionOpen] = useState(false);
 
   useEffect(() => {
-    if (!manualPayment.userId) {
-      setManualBills({ dues: [], fines: [], advances: [] });
-      setSelectedBills([]);
-      return;
-    }
-    
-    const fetchBills = async () => {
-      setLoadingBills(true);
-      try {
-        const res = await api.get(`/payments/bills/${manualPayment.userId}`);
-        setManualBills(res.data || { dues: [], fines: [], advances: [] });
-      } catch (err) {
-        console.error(err);
-      } finally {
-        setLoadingBills(false);
-      }
-    };
-    fetchBills();
+    if (!manualPayment.userId) return;
+    const controller = new AbortController();
+    api.get(`/payments/bills/${manualPayment.userId}`, { signal: controller.signal })
+      .then(res => setManualBills(res.data || { dues: [], fines: [], advances: [] }))
+      .catch(err => { if (!controller.signal.aborted) console.error(err); })
+      .finally(() => { if (!controller.signal.aborted) setLoadingBills(false); });
+    return () => controller.abort();
   }, [manualPayment.userId]);
 
   const showToast = (msg, success = true) => {
@@ -286,82 +213,77 @@ export default  function AccountantDashboard() {
     setTimeout(() => setToast((t) => ({ ...t, show: false })), 3000);
   };
 
-  useEffect(() => {
+  const [loaded, setLoaded] = useState({});
+  const [failedTab, setFailedTab] = useState(null);
+  const [loadError, setLoadError] = useState(false);
+
+  const fetchAll = async () => {
+    setLoading(true);
+    setLoadError(false);
+    setLoaded({});
+    setFailedTab(null);
     try {
-      const u = localStorage.getItem("user");
-      const userData = u && u !== "undefined" ? JSON.parse(u) : null;
-      if (!userData || !["accountant", "admin"].includes(userData.role)) {
-        return router.push("/login");
-      }
-      setUser(userData);
-      fetchAll();
-    } catch {
-      router.push("/login");
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!user) return;
-
-    // Poll silently in the background every 15 seconds
-    const interval = setInterval(() => {
-      fetchSilent();
-    }, 15000);
-
-    return () => clearInterval(interval);
-  }, [user]);
-
-  const fetchSilent = async () => {
-    try {
-      const [pendingRes, overallRes] = await Promise.all([
-        api.get('/payments/pending'),
-        api.get('/sheets/overall-status'),
+      const [users, overall, payments, fines] = await Promise.all([
+        api.get('/users'), api.get('/sheets/overall-status'),
+        api.get('/payments?view=review'), api.get('/fines'),
       ]);
-      setPendingPayments(pendingRes.data.data || []);
-      setOverallStatus(overallRes.data.data);
+      const history = payments.data.data || [];
+      setAllUsers(users.data || []);
+      setOverallStatus(overall.data.data);
+      setAllPayments(history.filter(p => p.status === 'approved'));
+      setPendingPayments(history.filter(p => p.status === 'pending')
+        .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt)));
+      setFines(fines.data || []);
     } catch (err) {
-      console.error("Silent background fetch failed:", err);
+      console.error(err);
+      setLoadError(true);
+    } finally {
+      setLoading(false);
     }
   };
 
-const fetchAll = async () => {
-  setLoading(true);
-  try {
-    const [pendingRes, usersRes, projectsRes, overallRes, sheetsRes, expensesRes, allPaymentsRes, settingsRes, finesRes] =
-      await Promise.all([
-        api.get('/payments/pending'),
-        api.get('/users'),
-        api.get('/projects'),
-        api.get('/sheets/overall-status'),
-        api.get('/sheets'),
-        api.get('/expenses'),
-        api.get('/payments'), // ✅ approved history এর জন্য
-        api.get('/settings'), // ✅ settings এর জন্য
-        api.get('/fines'),
+  const user = usePortalPage(['accountant', 'admin'], fetchAll);
+  useVisiblePoll(async signal => {
+    try {
+      const [pending, overall] = await Promise.all([
+        api.get('/payments/pending', { signal }),
+        api.get('/sheets/overall-status', { signal }),
       ]);
-    setPendingPayments(pendingRes.data.data || []);
-    setAllUsers(usersRes.data || []);
-    setProjects(projectsRes.data.data || []);
-    setOverallStatus(overallRes.data.data);
-    setSheets(sheetsRes.data.data || []);
-    setExpenses(expensesRes.data || []);
-    setAllPayments(allPaymentsRes.data.data || []); // ✅
-    setFines(finesRes.data || []);
-
-    const settings = settingsRes.data;
-    setCurrentSettings(settings);
-    if (settings) {
-      setSettingsForm({
-        openingCashInHand: Number(settings.openingCashInHand) || '',
-        openingTotalInvested: Number(settings.openingTotalInvested) || '',
-        openingTotalProfit: Number(settings.openingTotalProfit) || '',
-        openingMonth: settings.openingMonth || new Date().getMonth() + 1,
-        openingYear: settings.openingYear || new Date().getFullYear(),
-      });
+      setPendingPayments(pending.data.data || []);
+      setOverallStatus(overall.data.data);
+    } catch (error) {
+      if (!signal.aborted) console.error(error);
     }
-  } catch (err) { console.error(err); }
-  finally { setLoading(false); }
-};
+  }, 15000, !!user && !loading);
+
+  const endpoint = {
+    projects: '/projects?view=summary', sheets: '/sheets',
+    expenses: '/expenses', settings: '/settings',
+  }[tab];
+  const waiting = Boolean(endpoint && !loaded[tab]);
+  useEffect(() => {
+    if (!waiting || loading || failedTab === tab || !user) return;
+    const controller = new AbortController();
+    api.get(endpoint, { signal: controller.signal }).then(({ data }) => {
+      if (tab === 'projects') setProjects(data.data || []);
+      if (tab === 'sheets') setSheets(data.data || []);
+      if (tab === 'expenses') setExpenses(data || []);
+      if (tab === 'settings' && data) {
+        setCurrentSettings(data);
+        setSettingsForm({
+          openingCashInHand: Number(data.openingCashInHand) || '',
+          openingTotalInvested: Number(data.openingTotalInvested) || '',
+          openingTotalProfit: Number(data.openingTotalProfit) || '',
+          openingMonth: data.openingMonth || new Date().getMonth() + 1,
+          openingYear: data.openingYear || new Date().getFullYear(),
+        });
+      }
+      setLoaded(prev => ({ ...prev, [tab]: true }));
+    }).catch(() => {
+      if (!controller.signal.aborted) setFailedTab(tab);
+    });
+    return () => controller.abort();
+  }, [endpoint, waiting, tab, failedTab, loading, user]);
 
   const fetchSalaries = async () => {
     try {
@@ -374,8 +296,6 @@ const fetchAll = async () => {
     }
   };
 
-
-
   // Payment approve/reject/revert
 const handlePaymentStatus = async (id, status) => {
   setProcessing(id);
@@ -384,7 +304,7 @@ const handlePaymentStatus = async (id, status) => {
 
     // ✅ Warning check করো
     if (res.data.sheetWarning) {
-      showToast(res.data.sheetWarning, false); // ⚠️ warning toast
+      showToast(res.data.sheetWarning, false); // ! warning toast
     } else {
       if (status === 'approved') {
         showToast('পেমেন্ট অনুমোদিত হয়েছে');
@@ -476,7 +396,6 @@ const handlePaymentStatus = async (id, status) => {
       setSubmitting(false);
     }
   };
-
 
   // Project create
 const handleCreateProject = async (e) => {
@@ -594,12 +513,9 @@ const handleToggleProjectStatus = async (project) => {
     }
   };
 
-  if (loading)
-    return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center">
-        <span className="loading loading-spinner loading-lg text-amber-400" />
-      </div>
-    );
+  if (loading || !user) return <PageLoading />;
+
+  if (loadError) return <LoadError retry={fetchAll} />;
 
   const TABS = [
     { key: "payments", label: "পেমেন্ট", count: pendingPayments.length },
@@ -614,11 +530,11 @@ const handleToggleProjectStatus = async (project) => {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-950">
+    <div className="portal">
       {toast.show && (
         <div className="toast toast-top toast-center z-50 pt-4">
           <div
-            className={`flex items-center gap-2 px-5 py-3 rounded-2xl shadow-2xl text-sm font-semibold ${toast.success ? "bg-emerald-500 text-white" : "bg-red-500 text-white"}`}
+            className={`flex items-center gap-2 px-5 py-3 rounded-2xl text-sm font-semibold ${toast.success ? "bg-brand text-white" : "bg-danger text-white"}`}
           >
             {toast.success ? (
               <svg
@@ -654,96 +570,21 @@ const handleToggleProjectStatus = async (project) => {
         </div>
       )}
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        {/* Header */}
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <h1 className="text-2xl font-black text-white">স্বাগতম, {user?.name}! 👋</h1>
-            <p className="text-slate-400 text-sm mt-0.5">হিসাবরক্ষক প্যানেল</p>
-          </div>
-          <span className="px-3 py-1.5 bg-blue-500/10 border border-blue-500/20 text-blue-400 text-xs font-bold rounded-xl">
-            হিসাবরক্ষক
-          </span>
-        </div>
-
-        {/* Overall Status */}
-        {overallStatus && (
-          <div className="mb-6 bg-gradient-to-br from-amber-500/10 to-orange-500/5 border border-amber-500/20 rounded-2xl p-5">
-            <h2 className="text-base font-bold text-white mb-4 flex items-center gap-2">
-              <span className="w-7 h-7 rounded-lg bg-amber-500/10 flex items-center justify-center text-amber-400 text-sm">
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-                </svg>
-              </span>
-              সামগ্রিক ফান্ড অবস্থা
-            </h2>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              {[
-                { label: 'হাতে আছে', value: `${Number(overallStatus.cashInHand).toFixed(0)} ৳`, color: 'text-emerald-400', bg: 'bg-emerald-500/5 border-emerald-500/10' },
-                { label: 'বিনিয়োগকৃত', value: `${Number(overallStatus.totalInvested).toFixed(0)} ৳`, color: 'text-blue-400', bg: 'bg-blue-500/5 border-blue-500/10' },
-                { label: 'নিট লাভ/ক্ষতি', value: `${Number(overallStatus.totalProfit).toFixed(0)} ৳`, color: Number(overallStatus.totalProfit) >= 0 ? 'text-purple-400' : 'text-red-400', bg: Number(overallStatus.totalProfit) >= 0 ? 'bg-purple-500/5 border-purple-500/10' : 'bg-red-500/5 border-red-500/10' },
-                { label: 'মোট সম্পদ', value: `${Number(overallStatus.totalAsset).toFixed(0)} ৳`, color: 'text-amber-400', bg: 'bg-amber-500/5 border-amber-500/10' },
-              ].map((item, i) => (
-                <div key={i} className={`flex flex-col items-center justify-center p-4 rounded-xl border ${item.bg}`}>
-                  <span className={`text-lg sm:text-xl font-black ${item.color}`}>{item.value}</span>
-                  <span className="text-xs text-slate-400 mt-1">{item.label}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Main Content Grid */}
+      <div className="shell py-8">
+        <DashboardHeader user={user} />
+        <FundSummary data={overallStatus} />
+        <DashboardTabs tabs={TABS} active={tab} onChange={setTab} />
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-6">
-          {/* Left Column - Tabs and Tab Content */}
-          <div className="lg:col-span-2 space-y-6">
-            {/* Tabs */}
-            <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 bg-gradient-to-b from-slate-800/40 to-slate-900/60 backdrop-blur-md border border-white/10 p-2 rounded-3xl shadow-2xl">
-          {TABS.map((t) => {
-            const isActive = tab === t.key;
-            return (
-              <button
-                key={t.key}
-                onClick={() => setTab(t.key)}
-                className={`flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold transition-all group ${isActive ? "bg-amber-500 text-white shadow-lg shadow-amber-500/20" : "text-slate-400 hover:text-white hover:bg-white/5"}`}
-              >
-                {getTabIcon(t.key, isActive)}
-                <span>{t.label}</span>
-                {t.count > 0 && (
-                  <span className="w-5 h-5 bg-red-500 text-white text-xs rounded-full flex items-center justify-center font-black shrink-0">
-                    {t.count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-          <div className="flex gap-2 ml-auto shrink-0">
-            <Link
-              href="/dashboard/monthly-sheet"
-              className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold transition-all border border-blue-500/30 text-blue-400 hover:bg-blue-500 hover:text-white"
-            >
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-              </svg>
-              <span className="hidden sm:inline">মান্থলি শিট</span>
-            </Link>
-            <Link
-              href="/dashboard/ledger"
-              className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold transition-all border border-emerald-500/30 text-emerald-400 hover:bg-emerald-500 hover:text-white"
-            >
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-              </svg>
-              <span className="hidden sm:inline">আয়-ব্যয় রিপোর্ট</span>
-            </Link>
-          </div>
-        </div>
-               {/* My Payment */}
+          <div className="lg:col-span-2 min-w-0 space-y-6">
+            {waiting && (failedTab === tab
+              ? <button className="text-link" onClick={() => setFailedTab(null)}>তথ্য লোড হয়নি। আবার চেষ্টা করুন</button>
+              : <PageLoading />)}
+            {/* My Payment */}
                 {tab === 'my-payment' && (
                   <div className="max-w-md">
-                    <div className="bg-slate-900/50 border border-white/5 rounded-2xl p-5">
-                      <h2 className="text-base font-bold text-white mb-4 flex items-center gap-2">
-                        <span className="w-7 h-7 rounded-lg bg-amber-500/10 flex items-center justify-center text-amber-400 text-sm">
+                    <div className="panel p-5">
+                      <h2 className="text-base font-bold text-ink mb-4 flex items-center gap-2">
+                        <span className="w-7 h-7 rounded-lg bg-sand flex items-center justify-center text-brand text-sm">
                           <svg className="w-4.5 h-4.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
                             <path strokeLinecap="round" strokeLinejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                           </svg>
@@ -757,19 +598,19 @@ const handleToggleProjectStatus = async (project) => {
 
         {/* ── Payments Tab ── */}
         {tab === "payments" && (
-          <div className="bg-slate-900/50 border border-white/5 rounded-2xl p-5 space-y-6">
+          <div className="panel p-5 space-y-6">
             <div>
-              <h2 className="text-base font-bold text-white mb-4">
+              <h2 className="text-base font-bold text-ink mb-4">
                 অনুমোদন অপেক্ষায় ({pendingPayments.length})
               </h2>
               {pendingPayments.length === 0 ? (
-                <div className="text-center py-12 flex flex-col items-center justify-center bg-slate-800/20 rounded-xl border border-white/5">
-                  <span className="w-12 h-12 rounded-full bg-emerald-500/10 flex items-center justify-center text-emerald-400 mb-3">
+                <div className="text-center py-12 flex flex-col items-center justify-center bg-mist rounded-lg border border-line">
+                  <span className="w-12 h-12 rounded-full bg-emerald-500/10 flex items-center justify-center text-brand mb-3">
                     <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
                       <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                     </svg>
                   </span>
-                  <p className="text-slate-400 text-sm">
+                  <p className="text-muted text-sm">
                     সব পেমেন্ট অনুমোদিত হয়েছে
                   </p>
                 </div>
@@ -778,37 +619,37 @@ const handleToggleProjectStatus = async (project) => {
                   {pendingPayments.map((payment) => (
                     <div
                       key={payment.id}
-                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-800/50 rounded-xl p-4"
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-mist rounded-lg p-4"
                     >
                       <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-400 font-black text-sm shrink-0">
+                        <div className="w-10 h-10 rounded-lg bg-sand flex items-center justify-center text-brand font-bold text-sm shrink-0">
                           {payment.user?.name?.[0]?.toUpperCase()}
                         </div>
                         <div>
-                          <p className="text-sm font-bold text-white">
+                          <p className="text-sm font-bold text-ink">
                             {payment.user?.name}
                           </p>
-                          <p className="text-xs text-slate-400">
+                          <p className="text-xs text-muted">
                             {MONTH_NAMES[payment.month - 1]} {payment.year} ·{" "}
                             {payment.amount} ৳
                           </p>
-                          <p className="text-xs text-slate-500 mt-0.5">
+                          <p className="text-xs text-muted mt-0.5">
                             {PAYMENT_METHOD_LABELS[payment.paymentMethod] ||
                               payment.paymentMethod}
                           </p>
                           {parseCoveredMonths(payment.coveredMonths).length > 0 && (
-                            <p className="text-xs text-sky-400 mt-0.5">
-                              📌 {formatPaymentBreakdown(payment)}
+                            <p className="text-xs text-brand mt-0.5">
+                              {formatPaymentBreakdown(payment)}
                             </p>
                           )}
                           {payment.transactionNumber && (
-                            <p className="text-xs text-amber-400 mt-0.5 font-medium">
-                              📱 {payment.transactionNumber}
+                            <p className="text-xs text-brand mt-0.5 font-medium">
+                              নম্বর • {payment.transactionNumber}
                             </p>
                           )}
                           {payment.note && (
-                            <p className="text-xs text-slate-500 mt-0.5 italic">
-                              "{payment.note}"
+                            <p className="text-xs text-muted mt-0.5 italic">
+                              “{payment.note}”
                             </p>
                           )}
                         </div>
@@ -821,7 +662,7 @@ const handleToggleProjectStatus = async (project) => {
                             }
                           }}
                           disabled={processing === payment.id}
-                          className="flex-1 sm:flex-none px-4 py-2 bg-emerald-500/10 hover:bg-emerald-500 text-emerald-400 hover:text-white border border-emerald-500/20 hover:border-emerald-500 rounded-xl text-xs font-bold transition-all disabled:opacity-50"
+                          className="flex-1 sm:flex-none px-4 py-2 bg-emerald-500/10 hover:bg-brand text-brand hover:text-white border border-emerald-500/20 hover:border-emerald-500 rounded-lg text-xs font-bold transition-colors disabled:opacity-50"
                         >
                           {processing === payment.id ? (
                             <span className="loading loading-spinner loading-xs" />
@@ -841,7 +682,7 @@ const handleToggleProjectStatus = async (project) => {
                             }
                           }}
                           disabled={processing === payment.id}
-                          className="flex-1 sm:flex-none px-4 py-2 bg-red-500/10 hover:bg-red-500 text-red-400 hover:text-white border border-red-500/20 hover:border-red-500 rounded-xl text-xs font-bold transition-all disabled:opacity-50"
+                          className="flex-1 sm:flex-none px-4 py-2 bg-red-500/10 hover:bg-danger text-danger hover:text-white border border-red-500/20 hover:border-red-500 rounded-lg text-xs font-bold transition-colors disabled:opacity-50"
                         >
                           {processing === payment.id ? (
                             <span className="loading loading-spinner loading-xs" />
@@ -862,57 +703,55 @@ const handleToggleProjectStatus = async (project) => {
             </div>
 
             {/* Approved Payments History */}
-            <div className="pt-6 border-t border-white/5">
-              <h2 className="text-base font-bold text-white mb-4">
+            <div className="pt-6 border-t border-line">
+              <h2 className="text-base font-bold text-ink mb-4">
                 অনুমোদিত পেমেন্টের ইতিহাস
               </h2>
-              {allPayments.filter(p => p.status === 'approved').length === 0 ? (
-                <div className="text-center py-8 bg-slate-800/10 rounded-xl border border-white/5">
-                  <p className="text-slate-500 text-sm">কোনো অনুমোদিত পেমেন্ট নেই</p>
+              {allPayments.length === 0 ? (
+                <div className="text-center py-8 bg-mist rounded-lg border border-line">
+                  <p className="text-muted text-sm">কোনো অনুমোদিত পেমেন্ট নেই</p>
                 </div>
               ) : (
                 <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
-                  {allPayments
-                    .filter(p => p.status === 'approved')
-                    .map((payment) => (
+                  {allPayments.map((payment) => (
                       <div
                         key={payment.id}
-                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-800/30 rounded-xl p-4 border border-white/5"
+                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-mist rounded-lg p-4 border border-line"
                       >
                         <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-xl bg-emerald-500/10 flex items-center justify-center text-emerald-400 font-black text-sm shrink-0">
+                          <div className="w-10 h-10 rounded-lg bg-emerald-500/10 flex items-center justify-center text-brand font-bold text-sm shrink-0">
                             {payment.user?.name?.[0]?.toUpperCase()}
                           </div>
                           <div>
-                            <p className="text-sm font-bold text-white">
+                            <p className="text-sm font-bold text-ink">
                               {payment.user?.name}
                             </p>
-                            <p className="text-xs text-slate-400">
+                            <p className="text-xs text-muted">
                               {MONTH_NAMES[payment.month - 1]} {payment.year} ·{" "}
                               {payment.amount} ৳
                             </p>
-                            <p className="text-xs text-slate-500 mt-0.5">
+                            <p className="text-xs text-muted mt-0.5">
                               {PAYMENT_METHOD_LABELS[payment.paymentMethod] ||
                                 payment.paymentMethod}
                             </p>
                             {parseCoveredMonths(payment.coveredMonths).length > 0 && (
-                              <p className="text-xs text-sky-400 mt-0.5">
-                                📌 {formatPaymentBreakdown(payment)}
+                              <p className="text-xs text-brand mt-0.5">
+                                {formatPaymentBreakdown(payment)}
                               </p>
                             )}
                             {payment.capturedInMonth && payment.capturedInYear && (
-                              <p className="text-xs text-emerald-400 mt-0.5">
-                                📅 শিটে যুক্ত: {MONTH_NAMES[payment.capturedInMonth - 1]} {payment.capturedInYear}
+                              <p className="text-xs text-brand mt-0.5">
+                                শিটে যুক্ত: {MONTH_NAMES[payment.capturedInMonth - 1]} {payment.capturedInYear}
                               </p>
                             )}
                             {payment.transactionNumber && (
-                              <p className="text-xs text-amber-400 mt-0.5 font-medium">
-                                📱 {payment.transactionNumber}
+                              <p className="text-xs text-brand mt-0.5 font-medium">
+                                নম্বর • {payment.transactionNumber}
                               </p>
                             )}
                             {payment.note && (
-                              <p className="text-xs text-slate-500 mt-0.5 italic">
-                                "{payment.note}"
+                              <p className="text-xs text-muted mt-0.5 italic">
+                                “{payment.note}”
                               </p>
                             )}
                           </div>
@@ -925,7 +764,7 @@ const handleToggleProjectStatus = async (project) => {
                               }
                             }}
                             disabled={processing === payment.id}
-                            className="flex-1 sm:flex-none px-4 py-2 bg-amber-500/10 hover:bg-amber-500 text-amber-400 hover:text-white border border-amber-500/20 hover:border-amber-500 rounded-xl text-xs font-bold transition-all disabled:opacity-50"
+                            className="flex-1 sm:flex-none px-4 py-2 bg-sand hover:bg-brand text-brand hover:text-white border border-amber-500/20 hover:border-amber-500 rounded-lg text-xs font-bold transition-colors disabled:opacity-50"
                           >
                             {processing === payment.id ? (
                               <span className="loading loading-spinner loading-xs" />
@@ -946,25 +785,26 @@ const handleToggleProjectStatus = async (project) => {
         {tab === "manual" && (
           <div className="max-w-md mx-auto">
             {/* Manual Payment */}
-            <div className="bg-slate-900/50 border border-white/5 rounded-2xl p-5">
-              <h2 className="text-base font-bold text-white mb-4">
+            <div className="panel p-5">
+              <h2 className="text-base font-bold text-ink mb-4">
                 ম্যানুয়াল পেমেন্ট যোগ করুন
               </h2>
               <form onSubmit={handleManualPayment} className="space-y-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-400 mb-1.5">
+                  <label className="block text-xs font-semibold text-muted mb-1.5">
                     সদস্য
                   </label>
                   <select
                     value={manualPayment.userId}
-                    onChange={(e) =>
-                      setManualPayment((f) => ({
-                        ...f,
-                        userId: e.target.value,
-                      }))
-                    }
+                    onChange={e => {
+                      const userId = e.target.value;
+                      setManualPayment(f => ({ ...f, userId }));
+                      setLoadingBills(Boolean(userId));
+                      setSelectedBills([]);
+                      setManualBills({ dues: [], fines: [], advances: [] });
+                    }}
                     required
-                    className="w-full px-3 py-2.5 bg-slate-800 border border-white/10 rounded-xl text-white text-sm focus:outline-none focus:border-amber-400/50 transition-all"
+                    className="w-full px-3 py-2.5 bg-white border border-line rounded-lg text-ink text-sm focus:outline-none focus:border-brand transition-colors"
                   >
                     <option value="">সদস্য নির্বাচন করুন</option>
                     {allUsers.map((u) => (
@@ -976,8 +816,8 @@ const handleToggleProjectStatus = async (project) => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-400 mb-1.5">
-                    রিসিভড ডেট <span className="text-red-400">*</span>
+                  <label className="block text-xs font-semibold text-muted mb-1.5">
+                    রিসিভড ডেট <span className="text-danger">*</span>
                   </label>
                   <input
                     type="date"
@@ -986,19 +826,19 @@ const handleToggleProjectStatus = async (project) => {
                     onChange={(e) =>
                       setManualPayment((f) => ({ ...f, paymentDate: e.target.value }))
                     }
-                    className="w-full px-3 py-2.5 bg-slate-800 border border-white/10 rounded-xl text-white text-sm focus:outline-none focus:border-amber-400/50 transition-all"
+                    className="w-full px-3 py-2.5 bg-white border border-line rounded-lg text-ink text-sm focus:outline-none focus:border-brand transition-colors"
                   />
                 </div>
 
                 <div className="relative">
-                  <label className="block text-xs font-semibold text-slate-400 mb-1.5">
-                    বকেয়া ও বিল নির্বাচন করুন <span className="text-red-400">*</span>
+                  <label className="block text-xs font-semibold text-muted mb-1.5">
+                    বকেয়া ও বিল নির্বাচন করুন <span className="text-danger">*</span>
                   </label>
                   <button
                     type="button"
                     onClick={() => setShowBillDropdown(!showBillDropdown)}
                     disabled={!manualPayment.userId || loadingBills}
-                    className="w-full px-3 py-2.5 bg-slate-800 border border-white/10 rounded-xl text-left text-white text-sm focus:outline-none focus:border-amber-400/50 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex justify-between items-center"
+                    className="w-full px-3 py-2.5 bg-mist border border-line rounded-lg text-left text-ink text-sm focus:outline-none focus:border-brand transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex justify-between items-center"
                   >
                     <span>
                       {selectedBills.length > 0
@@ -1011,9 +851,9 @@ const handleToggleProjectStatus = async (project) => {
                   </button>
 
                   {showBillDropdown && (
-                    <div className="absolute z-10 w-full mt-1 bg-slate-800 border border-white/10 rounded-xl shadow-xl max-h-60 overflow-y-auto p-2 space-y-1">
+                    <div className="absolute z-10 w-full mt-1 bg-mist border border-line rounded-lg max-h-60 overflow-y-auto p-2 space-y-1">
                       {!(manualBills?.dues?.length) && !(manualBills?.fines?.length) && !(manualBills?.advances?.length) ? (
-                        <div className="text-center text-xs text-slate-400 py-3">কোনো বিল পাওয়া যায়নি</div>
+                        <div className="text-center text-xs text-muted py-3">কোনো বিল পাওয়া যায়নি</div>
                       ) : (
                         <>
                           {[...(manualBills?.dues || []), ...(manualBills?.fines || []), ...(manualBills?.advances || [])].map((bill) => {
@@ -1021,11 +861,11 @@ const handleToggleProjectStatus = async (project) => {
                             return (
                               <label
                                 key={bill.id}
-                                className={`flex items-center gap-3 p-2.5 rounded-lg cursor-pointer transition-colors ${isSelected ? 'bg-amber-500/10' : 'hover:bg-white/5'}`}
+                                className={`flex items-center gap-3 p-2.5 rounded-lg cursor-pointer transition-colors ${isSelected ? 'bg-sand' : 'hover:bg-mist'}`}
                               >
                                 <input
                                   type="checkbox"
-                                  className="w-4 h-4 rounded border-white/20 bg-slate-900 text-amber-500 focus:ring-amber-500 focus:ring-offset-slate-800"
+                                  className="w-4 h-4 rounded border-line bg-white text-brand focus:ring-amber-500 focus:ring-offset-slate-800"
                                   checked={isSelected}
                                   onChange={(e) => {
                                     if (e.target.checked) {
@@ -1036,17 +876,17 @@ const handleToggleProjectStatus = async (project) => {
                                   }}
                                 />
                                 <div className="flex-1 min-w-0">
-                                  <p className={`text-sm font-medium truncate ${isSelected ? 'text-amber-400' : 'text-slate-200'}`}>
+                                  <p className={`text-sm font-medium truncate ${isSelected ? 'text-brand' : 'text-ink'}`}>
                                     {bill.label}
                                   </p>
-                                  <p className="text-xs text-slate-400">
+                                  <p className="text-xs text-muted">
                                     {bill.amount} ৳
                                   </p>
                                 </div>
-                                <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase shrink-0 ${
-                                  bill.type === 'monthly' ? 'bg-blue-500/10 text-blue-400' :
-                                  bill.type === 'fine' ? 'bg-red-500/10 text-red-400' :
-                                  'bg-emerald-500/10 text-emerald-400'
+                                <span className={`text-xs px-2 py-0.5 rounded-full font-bold uppercase shrink-0 ${
+                                  bill.type === 'monthly' ? 'bg-blue-500/10 text-brand' :
+                                  bill.type === 'fine' ? 'bg-red-500/10 text-danger' :
+                                  'bg-emerald-500/10 text-brand'
                                 }`}>
                                   {bill.type === 'monthly' ? 'Due' : bill.type}
                                 </span>
@@ -1060,7 +900,7 @@ const handleToggleProjectStatus = async (project) => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-400 mb-1.5">
+                  <label className="block text-xs font-semibold text-muted mb-1.5">
                     পেমেন্ট পদ্ধতি
                   </label>
                   <div className="grid grid-cols-2 gap-2">
@@ -1068,18 +908,18 @@ const handleToggleProjectStatus = async (project) => {
                       {
                         value: "bkash",
                         label: "বিকাশ",
-                        icon: <span className="w-4 h-4 rounded bg-[#E2136E] text-white flex items-center justify-center text-[9px] font-black shrink-0">b</span>
+                        icon: <span className="w-4 h-4 rounded bg-[#E2136E] text-white flex items-center justify-center text-xs font-bold shrink-0">b</span>
                       },
                       {
                         value: "nagad",
                         label: "নগদ",
-                        icon: <span className="w-4 h-4 rounded bg-[#F04923] text-white flex items-center justify-center text-[9px] font-black shrink-0">n</span>
+                        icon: <span className="w-4 h-4 rounded bg-[#F04923] text-white flex items-center justify-center text-xs font-bold shrink-0">n</span>
                       },
                       {
                         value: "cash",
                         label: "নগদ অর্থ",
                         icon: (
-                          <svg className="w-4 h-4 text-emerald-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                          <svg className="w-4 h-4 text-brand shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
                             <path strokeLinecap="round" strokeLinejoin="round" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
                           </svg>
                         )
@@ -1088,7 +928,7 @@ const handleToggleProjectStatus = async (project) => {
                         value: "card",
                         label: "কার্ড",
                         icon: (
-                          <svg className="w-4 h-4 text-blue-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                          <svg className="w-4 h-4 text-brand shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
                             <path strokeLinecap="round" strokeLinejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
                           </svg>
                         )
@@ -1104,7 +944,7 @@ const handleToggleProjectStatus = async (project) => {
                             transactionNumber: "",
                           }))
                         }
-                        className={`flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-bold transition-all border ${manualPayment.paymentMethod === method.value ? "bg-amber-500 text-white border-amber-500 shadow-lg shadow-amber-500/20" : "bg-slate-800 border-white/5 text-slate-300 hover:bg-slate-700 hover:text-white"}`}
+                        className={`flex items-center justify-center gap-2 py-2.5 rounded-lg text-xs font-bold transition-colors border ${manualPayment.paymentMethod === method.value ? "bg-brand text-white border-brand" : "bg-mist border-line text-ink hover:bg-mint hover:text-pine"}`}
                       >
                         {method.icon}
                         <span>{method.label}</span>
@@ -1115,7 +955,7 @@ const handleToggleProjectStatus = async (project) => {
 
                 {manualPayment.paymentMethod !== "cash" && (
                   <div>
-                    <label className="block text-xs font-semibold text-slate-400 mb-1.5">
+                    <label className="block text-xs font-semibold text-muted mb-1.5">
                       {manualPayment.paymentMethod === "bkash"
                         ? "বিকাশ নম্বর"
                         : manualPayment.paymentMethod === "nagad"
@@ -1132,13 +972,13 @@ const handleToggleProjectStatus = async (project) => {
                         }))
                       }
                       placeholder="01XXXXXXXXX"
-                      className="w-full px-3 py-2.5 bg-slate-800 border border-white/10 rounded-xl text-white text-sm placeholder:text-slate-500 focus:outline-none focus:border-amber-400/50 transition-all"
+                      className="w-full px-3 py-2.5 bg-white border border-line rounded-lg text-ink text-sm placeholder:text-muted focus:outline-none focus:border-brand transition-colors"
                     />
                   </div>
                 )}
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-400 mb-1.5">
+                  <label className="block text-xs font-semibold text-muted mb-1.5">
                     নোট (ঐচ্ছিক)
                   </label>
                   <input
@@ -1148,15 +988,14 @@ const handleToggleProjectStatus = async (project) => {
                       setManualPayment((f) => ({ ...f, note: e.target.value }))
                     }
                     placeholder="কোনো তথ্য থাকলে লিখুন"
-                    className="w-full px-3 py-2.5 bg-slate-800 border border-white/10 rounded-xl text-white text-sm placeholder:text-slate-500 focus:outline-none focus:border-amber-400/50 transition-all"
+                    className="w-full px-3 py-2.5 bg-white border border-line rounded-lg text-ink text-sm placeholder:text-muted focus:outline-none focus:border-brand transition-colors"
                   />
                 </div>
-
 
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full flex items-center justify-center gap-2 py-3 bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-500 hover:to-orange-600 text-white font-bold rounded-xl transition-all disabled:opacity-60"
+                  className="w-full flex items-center justify-center gap-2 py-3 bg-brand hover:bg-pine text-white font-bold rounded-lg transition-colors disabled:opacity-60"
                 >
                   {submitting && (
                     <span className="loading loading-spinner loading-xs" />
@@ -1169,18 +1008,18 @@ const handleToggleProjectStatus = async (project) => {
         )}
 
         {/* ── Projects Tab ── */}
-        {tab === "projects" && (
+        {!waiting && tab === "projects" && (
           <div className="space-y-6 mt-6">
             {/* Top Action Bar */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-gradient-to-b from-slate-800/40 to-slate-900/60 backdrop-blur-md border border-white/10 rounded-3xl p-6 shadow-2xl">
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-4 panel p-6">
               <div>
-                <h2 className="text-xl font-black text-white">প্রজেক্টসমূহ ({projects.length})</h2>
-                <p className="text-xs text-slate-400 mt-1">সব প্রজেক্টের লিস্ট এবং লেনদেন</p>
+                <h2 className="text-xl font-bold text-ink">প্রজেক্টসমূহ ({projects.length})</h2>
+                <p className="text-xs text-muted mt-1">সব প্রজেক্টের লিস্ট এবং লেনদেন</p>
               </div>
               <div className="flex flex-wrap items-center justify-center sm:justify-end gap-3 w-full sm:w-auto">
                 <button
                   onClick={() => setIsCreateProjectOpen(true)}
-                  className="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold rounded-xl transition-all shadow-lg shadow-amber-500/25 flex items-center gap-2"
+                  className="px-4 py-2.5 bg-brand hover:bg-pine text-white text-xs font-bold rounded-lg transition-colors flex items-center gap-2"
                 >
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
@@ -1189,7 +1028,7 @@ const handleToggleProjectStatus = async (project) => {
                 </button>
                 <button
                   onClick={() => setIsAddTransactionOpen(true)}
-                  className="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold rounded-xl transition-all shadow-lg shadow-emerald-500/25 flex items-center gap-2"
+                  className="px-4 py-2.5 bg-brand hover:bg-emerald-600 text-white text-xs font-bold rounded-lg transition-colors flex items-center gap-2"
                 >
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
@@ -1202,41 +1041,41 @@ const handleToggleProjectStatus = async (project) => {
             {/* Projects List */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               {projects.length === 0 ? (
-                <div className="col-span-full text-center text-slate-500 py-12 bg-white/[0.02] border border-white/[0.05] rounded-3xl">কোনো প্রজেক্ট নেই</div>
+                <div className="col-span-full text-center text-muted py-12 bg-mist border border-line rounded-2xl">কোনো প্রজেক্ট নেই</div>
               ) : projects.map(project => (
-                <div key={project.id} className="bg-white/[0.02] hover:bg-white/[0.06] border border-white/[0.05] hover:border-white/10 rounded-3xl p-5 transition-all shadow-sm group">
+                <div key={project.id} className="bg-mist hover:bg-mist border border-line hover:border-line rounded-2xl p-5 transition-colors shadow-sm group">
                   <div className="flex flex-col mb-4">
                     <Link href={`/projects/${project.id}`} className="group mb-3">
-                      <h3 className="text-lg font-black text-white group-hover:text-amber-400 transition-colors flex items-center gap-1.5">
+                      <h3 className="text-lg font-bold text-ink group-hover:text-pine transition-colors flex items-center gap-1.5">
                         {project.name}
-                        <span className="text-xs font-normal text-amber-500/80 group-hover:text-amber-400">→</span>
+                        <span className="text-xs font-normal text-brand group-hover:text-brand">→</span>
                       </h3>
-                      {project.description && <p className="text-xs text-slate-400 mt-1">{project.description}</p>}
+                      {project.description && <p className="text-xs text-muted mt-1">{project.description}</p>}
                     </Link>
                     <div className="flex flex-wrap items-center gap-2 mt-auto">
                       {project.status === 'active' ? (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-1 rounded-lg border bg-emerald-500/10 text-emerald-400 border-emerald-500/20 shrink-0">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                        <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-1 rounded-lg border bg-emerald-500/10 text-brand border-emerald-500/20 shrink-0">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                           সক্রিয়
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-1 rounded-lg border bg-slate-800 text-slate-400 border-white/5 shrink-0">
+                        <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-1 rounded-lg border bg-mist text-muted border-line shrink-0">
                           সম্পন্ন
                         </span>
                       )}
                       <button
                         onClick={() => handleToggleProjectStatus(project)}
-                        className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg border transition-all cursor-pointer shrink-0 ${
+                        className={`inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-lg border transition-colors cursor-pointer shrink-0 ${
                           project.status === 'active'
-                            ? 'bg-slate-800 text-slate-300 border-white/5 hover:bg-amber-500/10 hover:text-amber-400 hover:border-amber-500/20'
-                            : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20 hover:bg-emerald-500 hover:text-white'
+                            ? 'bg-mist text-ink border-line hover:bg-sand hover:text-brand hover:border-amber-500/20'
+                            : 'bg-emerald-500/10 text-brand border-emerald-500/20 hover:bg-brand hover:text-white'
                         }`}
                       >
                         {project.status === 'active' ? "সম্পন্ন করুন" : "সক্রিয় করুন"}
                       </button>
                       <button
                         onClick={() => handleDeleteProject(project.id)}
-                        className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-red-500/10 text-red-400 border border-red-500/20 hover:bg-red-500 hover:text-white transition-all cursor-pointer shrink-0 ml-auto"
+                        className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-lg bg-red-500/10 text-danger border border-red-500/20 hover:bg-danger hover:text-white transition-colors cursor-pointer shrink-0 ml-auto"
                       >
                         ডিলিট
                       </button>
@@ -1245,14 +1084,14 @@ const handleToggleProjectStatus = async (project) => {
                   {project.summary && (
                     <Link href={`/projects/${project.id}`} className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-1 block hover:opacity-90 transition-opacity">
                       {[
-                        { label: 'বিনিয়োগ', value: `${Number(project.totalInvested || 0).toFixed(0)} ৳`, color: 'text-red-400' },
-                        { label: 'মুনাফা', value: `${Number(project.summary.totalProfit).toFixed(0)} ৳`, color: 'text-emerald-400' },
-                        { label: 'ফেরত', value: `${Number(project.summary.capitalReturn).toFixed(0)} ৳`, color: 'text-blue-400' },
-                        { label: 'বাইরে', value: `${Number(project.summary.stillOutside).toFixed(0)} ৳`, color: 'text-amber-400' },
+                        { label: 'বিনিয়োগ', value: `${Number(project.totalInvested || 0).toFixed(0)} ৳`, color: 'text-danger' },
+                        { label: 'মুনাফা', value: `${Number(project.summary.totalProfit).toFixed(0)} ৳`, color: 'text-brand' },
+                        { label: 'ফেরত', value: `${Number(project.summary.capitalReturn).toFixed(0)} ৳`, color: 'text-brand' },
+                        { label: 'বাইরে', value: `${Number(project.summary.stillOutside).toFixed(0)} ৳`, color: 'text-brand' },
                       ].map((s, i) => (
-                        <div key={i} className="bg-slate-800/50 rounded-xl p-2.5 text-center">
-                          <p className={`text-sm font-black ${s.color}`}>{s.value}</p>
-                          <p className="text-[10px] text-slate-500 mt-0.5">{s.label}</p>
+                        <div key={i} className="bg-mist rounded-lg p-2.5 text-center">
+                          <p className={`text-sm font-bold ${s.color}`}>{s.value}</p>
+                          <p className="text-xs text-muted mt-0.5">{s.label}</p>
                         </div>
                       ))}
                     </Link>
@@ -1264,11 +1103,11 @@ const handleToggleProjectStatus = async (project) => {
             {/* Create Project Modal */}
             {isCreateProjectOpen && (
               <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-                <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-sm" onClick={() => setIsCreateProjectOpen(false)}></div>
-                <div className="relative w-full max-w-md bg-gradient-to-b from-slate-800 to-slate-900 border border-white/10 shadow-2xl rounded-3xl p-6">
+                <div className="absolute inset-0 bg-black/50" onClick={() => setIsCreateProjectOpen(false)}></div>
+                <div className="relative w-full max-w-md panel p-6">
                   <div className="flex items-center justify-between mb-6">
-                    <h2 className="text-lg font-black text-white">নতুন প্রজেক্ট তৈরি</h2>
-                    <button onClick={() => setIsCreateProjectOpen(false)} className="w-8 h-8 flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors">
+                    <h2 className="text-lg font-bold text-ink">নতুন প্রজেক্ট তৈরি</h2>
+                    <button onClick={() => setIsCreateProjectOpen(false)} className="w-8 h-8 flex items-center justify-center rounded-lg bg-mist hover:bg-mint text-muted hover:text-pine transition-colors">
                       <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
                         <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
                       </svg>
@@ -1276,37 +1115,37 @@ const handleToggleProjectStatus = async (project) => {
                   </div>
                   <form onSubmit={handleCreateProject} className="space-y-4">
                     <div>
-                      <label className="block text-xs font-semibold text-slate-400 mb-1.5">প্রজেক্টের নাম</label>
+                      <label className="block text-xs font-semibold text-muted mb-1.5">প্রজেক্টের নাম</label>
                       <input type="text" value={projectForm.name} onChange={e => setProjectForm(f => ({ ...f, name: e.target.value }))}
                         placeholder="যেমন: রাতুল ইনভেস্টমেন্ট" required
-                        className="w-full px-4 py-3 bg-white/[0.02] hover:bg-white/[0.04] border border-white/10 rounded-2xl text-white text-sm placeholder:text-slate-500 focus:outline-none focus:border-amber-400/50 transition-all" />
+                        className="w-full px-4 py-3 bg-mist hover:bg-mist border border-line rounded-2xl text-ink text-sm placeholder:text-muted focus:outline-none focus:border-brand transition-colors" />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-slate-400 mb-1.5">বিবরণ</label>
+                      <label className="block text-xs font-semibold text-muted mb-1.5">বিবরণ</label>
                       <textarea value={projectForm.description} onChange={e => setProjectForm(f => ({ ...f, description: e.target.value }))}
                         placeholder="প্রজেক্টের বিবরণ" rows={2}
-                        className="w-full px-4 py-3 bg-white/[0.02] hover:bg-white/[0.04] border border-white/10 rounded-2xl text-white text-sm placeholder:text-slate-500 focus:outline-none focus:border-amber-400/50 transition-all resize-none" />
+                        className="w-full px-4 py-3 bg-mist hover:bg-mist border border-line rounded-2xl text-ink text-sm placeholder:text-muted focus:outline-none focus:border-brand transition-colors resize-none" />
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-xs font-semibold text-slate-400 mb-1.5">শুরুর তারিখ</label>
+                        <label className="block text-xs font-semibold text-muted mb-1.5">শুরুর তারিখ</label>
                         <input type="date" value={projectForm.startDate} onChange={e => setProjectForm(f => ({ ...f, startDate: e.target.value }))}
-                          className="w-full px-4 py-3 bg-white/[0.02] hover:bg-white/[0.04] border border-white/10 rounded-2xl text-white text-sm focus:outline-none focus:border-amber-400/50 transition-all" />
+                          className="w-full px-4 py-3 bg-mist hover:bg-mist border border-line rounded-2xl text-ink text-sm focus:outline-none focus:border-brand transition-colors" />
                       </div>
                       <div>
-                        <label className="block text-xs font-semibold text-slate-400 mb-1.5">শেষের তারিখ</label>
+                        <label className="block text-xs font-semibold text-muted mb-1.5">শেষের তারিখ</label>
                         <input type="date" value={projectForm.endDate} onChange={e => setProjectForm(f => ({ ...f, endDate: e.target.value }))}
-                          className="w-full px-4 py-3 bg-white/[0.02] hover:bg-white/[0.04] border border-white/10 rounded-2xl text-white text-sm focus:outline-none focus:border-amber-400/50 transition-all" />
+                          className="w-full px-4 py-3 bg-mist hover:bg-mist border border-line rounded-2xl text-ink text-sm focus:outline-none focus:border-brand transition-colors" />
                       </div>
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-slate-400 mb-1.5">পুরনো বিনিয়োগ (৳)</label>
+                      <label className="block text-xs font-semibold text-muted mb-1.5">পুরনো বিনিয়োগ (৳)</label>
                       <input type="number" value={projectForm.openingInvested} onChange={e => setProjectForm(f => ({ ...f, openingInvested: e.target.value }))}
                         placeholder="আগে থেকে যা invest আছে (না থাকলে 0)"
-                        className="w-full px-4 py-3 bg-white/[0.02] hover:bg-white/[0.04] border border-white/10 rounded-2xl text-white text-sm placeholder:text-slate-500 focus:outline-none focus:border-amber-400/50 transition-all" />
+                        className="w-full px-4 py-3 bg-mist hover:bg-mist border border-line rounded-2xl text-ink text-sm placeholder:text-muted focus:outline-none focus:border-brand transition-colors" />
                     </div>
                     <button type="submit" disabled={submitting}
-                      className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-500 hover:to-orange-600 text-white font-black rounded-2xl transition-all disabled:opacity-60 mt-2">
+                      className="w-full flex items-center justify-center gap-2 py-3.5 bg-brand hover:bg-pine text-white font-bold rounded-2xl transition-colors disabled:opacity-60 mt-2">
                       {submitting && <span className="loading loading-spinner loading-xs" />}
                       প্রজেক্ট তৈরি করুন
                     </button>
@@ -1318,11 +1157,11 @@ const handleToggleProjectStatus = async (project) => {
             {/* Add Transaction Modal */}
             {isAddTransactionOpen && (
               <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-                <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-sm" onClick={() => setIsAddTransactionOpen(false)}></div>
-                <div className="relative w-full max-w-md bg-gradient-to-b from-slate-800 to-slate-900 border border-white/10 shadow-2xl rounded-3xl p-6">
+                <div className="absolute inset-0 bg-black/50" onClick={() => setIsAddTransactionOpen(false)}></div>
+                <div className="relative w-full max-w-md panel p-6">
                   <div className="flex items-center justify-between mb-6">
-                    <h2 className="text-lg font-black text-white">নতুন লেনদেন যোগ</h2>
-                    <button onClick={() => setIsAddTransactionOpen(false)} className="w-8 h-8 flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors">
+                    <h2 className="text-lg font-bold text-ink">নতুন লেনদেন যোগ</h2>
+                    <button onClick={() => setIsAddTransactionOpen(false)} className="w-8 h-8 flex items-center justify-center rounded-lg bg-mist hover:bg-mint text-muted hover:text-pine transition-colors">
                       <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
                         <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
                       </svg>
@@ -1330,21 +1169,21 @@ const handleToggleProjectStatus = async (project) => {
                   </div>
                   <form onSubmit={handleAddTransaction} className="space-y-4">
                     <div>
-                      <label className="block text-xs font-semibold text-slate-400 mb-1.5">প্রজেক্ট</label>
+                      <label className="block text-xs font-semibold text-muted mb-1.5">প্রজেক্ট</label>
                       <select
                         value={transactionForm.projectId}
                         onChange={(e) => setTransactionForm((f) => ({ ...f, projectId: e.target.value }))}
                         required
-                        className="w-full px-4 py-3 bg-white/[0.02] hover:bg-white/[0.04] border border-white/10 rounded-2xl text-white text-sm focus:outline-none focus:border-emerald-400/50 transition-all"
+                        className="w-full px-4 py-3 bg-mist hover:bg-mist border border-line rounded-2xl text-ink text-sm focus:outline-none focus:border-emerald-400/50 transition-colors"
                       >
-                        <option value="" className="bg-slate-800">প্রজেক্ট নির্বাচন করুন</option>
+                        <option value="" className="bg-mist">প্রজেক্ট নির্বাচন করুন</option>
                         {projects.map((p) => (
-                          <option key={p.id} value={p.id} className="bg-slate-800">{p.name}</option>
+                          <option key={p.id} value={p.id} className="bg-mist">{p.name}</option>
                         ))}
                       </select>
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-slate-400 mb-1.5">লেনদেনের ধরন</label>
+                      <label className="block text-xs font-semibold text-muted mb-1.5">লেনদেনের ধরন</label>
                       <div className="grid grid-cols-3 gap-2">
                         {[
                           { value: "expense", label: "ব্যয়" },
@@ -1355,7 +1194,7 @@ const handleToggleProjectStatus = async (project) => {
                             key={type.value}
                             type="button"
                             onClick={() => setTransactionForm((f) => ({ ...f, type: type.value }))}
-                            className={`inline-flex items-center justify-center gap-1.5 py-3 rounded-xl text-xs font-bold transition-all border ${transactionForm.type === type.value ? "bg-emerald-500 text-white border-emerald-500 shadow-lg shadow-emerald-500/20" : "bg-white/[0.02] border-white/5 text-slate-400 hover:bg-white/[0.06] hover:text-white"}`}
+                            className={`inline-flex items-center justify-center gap-1.5 py-3 rounded-lg text-xs font-bold transition-colors border ${transactionForm.type === type.value ? "bg-brand text-white border-emerald-500" : "bg-mist border-line text-muted hover:bg-mint hover:text-pine"}`}
                           >
                             <span>{type.label}</span>
                           </button>
@@ -1364,39 +1203,39 @@ const handleToggleProjectStatus = async (project) => {
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-xs font-semibold text-slate-400 mb-1.5">পরিমাণ (৳)</label>
+                        <label className="block text-xs font-semibold text-muted mb-1.5">পরিমাণ (৳)</label>
                         <input
                           type="number"
                           value={transactionForm.amount}
                           onChange={(e) => setTransactionForm((f) => ({ ...f, amount: e.target.value }))}
                           placeholder="0" required
-                          className="w-full px-4 py-3 bg-white/[0.02] hover:bg-white/[0.04] border border-white/10 rounded-2xl text-white text-sm placeholder:text-slate-500 focus:outline-none focus:border-emerald-400/50 transition-all"
+                          className="w-full px-4 py-3 bg-mist hover:bg-mist border border-line rounded-2xl text-ink text-sm placeholder:text-muted focus:outline-none focus:border-emerald-400/50 transition-colors"
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-semibold text-slate-400 mb-1.5">তারিখ</label>
+                        <label className="block text-xs font-semibold text-muted mb-1.5">তারিখ</label>
                         <input
                           type="date"
                           value={transactionForm.date}
                           onChange={(e) => setTransactionForm((f) => ({ ...f, date: e.target.value }))}
-                          className="w-full px-4 py-3 bg-white/[0.02] hover:bg-white/[0.04] border border-white/10 rounded-2xl text-white text-sm focus:outline-none focus:border-emerald-400/50 transition-all"
+                          className="w-full px-4 py-3 bg-mist hover:bg-mist border border-line rounded-2xl text-ink text-sm focus:outline-none focus:border-emerald-400/50 transition-colors"
                         />
                       </div>
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-slate-400 mb-1.5">বিবরণ</label>
+                      <label className="block text-xs font-semibold text-muted mb-1.5">বিবরণ</label>
                       <input
                         type="text"
                         value={transactionForm.description}
                         onChange={(e) => setTransactionForm((f) => ({ ...f, description: e.target.value }))}
                         placeholder="লেনদেনের বিবরণ"
-                        className="w-full px-4 py-3 bg-white/[0.02] hover:bg-white/[0.04] border border-white/10 rounded-2xl text-white text-sm placeholder:text-slate-500 focus:outline-none focus:border-emerald-400/50 transition-all"
+                        className="w-full px-4 py-3 bg-mist hover:bg-mist border border-line rounded-2xl text-ink text-sm placeholder:text-muted focus:outline-none focus:border-emerald-400/50 transition-colors"
                       />
                     </div>
                     <button
                       type="submit"
                       disabled={submitting}
-                      className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-r from-emerald-400 to-teal-500 hover:from-emerald-500 hover:to-teal-600 text-white font-black rounded-2xl transition-all disabled:opacity-60 mt-2"
+                      className="w-full flex items-center justify-center gap-2 py-3.5 bg-brand hover:bg-pine text-white font-bold rounded-2xl transition-colors disabled:opacity-60 mt-2"
                     >
                       {submitting && <span className="loading loading-spinner loading-xs" />}
                       লেনদেন যোগ করুন
@@ -1411,13 +1250,13 @@ const handleToggleProjectStatus = async (project) => {
         {/* ── Salary Tab ── */}
         {tab === "salary" && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="bg-slate-900/50 border border-white/5 rounded-2xl p-5">
-              <h2 className="text-base font-bold text-white mb-4">
+            <div className="panel p-5">
+              <h2 className="text-base font-bold text-ink mb-4">
                 বেতন যোগ করুন
               </h2>
               <form onSubmit={handleSalaryAdd} className="space-y-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-400 mb-1.5">
+                  <label className="block text-xs font-semibold text-muted mb-1.5">
                     সদস্য
                   </label>
                   <select
@@ -1439,7 +1278,7 @@ const handleToggleProjectStatus = async (project) => {
                       }));
                     }}
                     required
-                    className="w-full px-3 py-2.5 bg-slate-800 border border-white/10 rounded-xl text-white text-sm focus:outline-none focus:border-amber-400/50 transition-all"
+                    className="w-full px-3 py-2.5 bg-white border border-line rounded-lg text-ink text-sm focus:outline-none focus:border-brand transition-colors"
                   >
                     <option value="">সদস্য নির্বাচন করুন</option>
                     {allUsers
@@ -1457,7 +1296,7 @@ const handleToggleProjectStatus = async (project) => {
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-400 mb-1.5">
+                    <label className="block text-xs font-semibold text-muted mb-1.5">
                       মাস
                     </label>
                     <select
@@ -1468,7 +1307,7 @@ const handleToggleProjectStatus = async (project) => {
                           month: parseInt(e.target.value),
                         }))
                       }
-                      className="w-full px-3 py-2.5 bg-slate-800 border border-white/10 rounded-xl text-white text-sm focus:outline-none focus:border-amber-400/50 transition-all"
+                      className="w-full px-3 py-2.5 bg-white border border-line rounded-lg text-ink text-sm focus:outline-none focus:border-brand transition-colors"
                     >
                       {MONTH_NAMES.map((m, i) => (
                         <option key={i} value={i + 1}>
@@ -1478,7 +1317,7 @@ const handleToggleProjectStatus = async (project) => {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-400 mb-1.5">
+                    <label className="block text-xs font-semibold text-muted mb-1.5">
                       বছর
                     </label>
                     <input
@@ -1490,12 +1329,12 @@ const handleToggleProjectStatus = async (project) => {
                           year: parseInt(e.target.value),
                         }))
                       }
-                      className="w-full px-3 py-2.5 bg-slate-800 border border-white/10 rounded-xl text-white text-sm focus:outline-none focus:border-amber-400/50 transition-all"
+                      className="w-full px-3 py-2.5 bg-white border border-line rounded-lg text-ink text-sm focus:outline-none focus:border-brand transition-colors"
                     />
                   </div>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-400 mb-1.5">
+                  <label className="block text-xs font-semibold text-muted mb-1.5">
                     পরিমাণ (৳)
                   </label>
                   <input
@@ -1506,16 +1345,16 @@ const handleToggleProjectStatus = async (project) => {
                     }
                     placeholder="0"
                     required
-                    className="w-full px-3 py-2.5 bg-slate-800 border border-white/10 rounded-xl text-white text-sm placeholder:text-slate-500 focus:outline-none focus:border-amber-400/50 transition-all"
+                    className="w-full px-3 py-2.5 bg-white border border-line rounded-lg text-ink text-sm placeholder:text-muted focus:outline-none focus:border-brand transition-colors"
                   />
-                  <p className="text-xs text-slate-500 mt-1">
+                  <p className="text-xs text-muted mt-1">
                     সভাপতি: ৩০৳, সম্পাদক: ২০৳, হিসাবরক্ষক: ৫০৳
                   </p>
                 </div>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full flex items-center justify-center gap-2 py-3 bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-500 hover:to-orange-600 text-white font-bold rounded-xl transition-all disabled:opacity-60"
+                  className="w-full flex items-center justify-center gap-2 py-3 bg-brand hover:bg-pine text-white font-bold rounded-lg transition-colors disabled:opacity-60"
                 >
                   {submitting && (
                     <span className="loading loading-spinner loading-xs" />
@@ -1526,7 +1365,7 @@ const handleToggleProjectStatus = async (project) => {
             </div>
 
             {/* Salary List */}
-            <div className="bg-slate-900/50 border border-white/5 rounded-2xl p-5">
+            <div className="panel p-5">
               <div className="flex items-center gap-3 mb-4">
                 <select
                   value={sheetForm.month}
@@ -1536,7 +1375,7 @@ const handleToggleProjectStatus = async (project) => {
                       month: parseInt(e.target.value),
                     }))
                   }
-                  className="flex-1 px-3 py-2 bg-slate-800 border border-white/10 rounded-xl text-white text-sm focus:outline-none focus:border-amber-400/50 transition-all"
+                  className="flex-1 px-3 py-2 bg-white border border-line rounded-lg text-ink text-sm focus:outline-none focus:border-brand transition-colors"
                 >
                   {MONTH_NAMES.map((m, i) => (
                     <option key={i} value={i + 1}>
@@ -1553,17 +1392,17 @@ const handleToggleProjectStatus = async (project) => {
                       year: parseInt(e.target.value),
                     }))
                   }
-                  className="w-24 px-3 py-2 bg-slate-800 border border-white/10 rounded-xl text-white text-sm focus:outline-none focus:border-amber-400/50 transition-all"
+                  className="w-24 px-3 py-2 bg-white border border-line rounded-lg text-ink text-sm focus:outline-none focus:border-brand transition-colors"
                 />
                 <button
                   onClick={fetchSalaries}
-                  className="px-3 py-2 bg-amber-500/10 border border-amber-500/20 text-amber-400 rounded-xl text-sm hover:bg-amber-500/20 transition-all"
+                  className="px-3 py-2 bg-sand border border-amber-500/20 text-brand rounded-lg text-sm hover:bg-sand transition-colors"
                 >
                   দেখুন
                 </button>
               </div>
               {salaries.length === 0 ? (
-                <p className="text-center text-slate-500 text-sm py-8">
+                <p className="text-center text-muted text-sm py-8">
                   কোনো বেতন নেই
                 </p>
               ) : (
@@ -1571,24 +1410,24 @@ const handleToggleProjectStatus = async (project) => {
                   {salaries.map((s) => (
                     <div
                       key={s.id}
-                      className="flex items-center justify-between px-4 py-3 bg-slate-800/50 rounded-xl"
+                      className="flex items-center justify-between px-4 py-3 bg-mist rounded-lg"
                     >
                       <div>
-                        <p className="text-sm font-semibold text-white">
+                        <p className="text-sm font-semibold text-ink">
                           {s.user?.name}
                         </p>
-                        <p className="text-xs text-slate-400">{s.role}</p>
+                        <p className="text-xs text-muted">{s.role}</p>
                       </div>
-                      <p className="text-sm font-bold text-amber-400">
+                      <p className="text-sm font-bold text-brand">
                         {s.amount} ৳
                       </p>
                     </div>
                   ))}
-                  <div className="flex justify-between px-4 py-2 border-t border-white/5">
-                    <span className="text-xs font-bold text-slate-400">
+                  <div className="flex justify-between px-4 py-2 border-t border-line">
+                    <span className="text-xs font-bold text-muted">
                       মোট
                     </span>
-                    <span className="text-sm font-black text-white">
+                    <span className="text-sm font-bold text-ink">
                       {salaries.reduce((sum, s) => sum + Number(s.amount), 0)} ৳
                     </span>
                   </div>
@@ -1597,11 +1436,11 @@ const handleToggleProjectStatus = async (project) => {
             </div>
           </div>
         )}
-        {tab === 'expenses' && (
+        {!waiting && tab === 'expenses' && (
   <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
     {/* Add Expense Form */}
-    <div className="bg-slate-900/50 border border-white/5 rounded-2xl p-5">
-      <h2 className="text-base font-bold text-white mb-4">নতুন খরচ যোগ করুন</h2>
+    <div className="panel p-5">
+      <h2 className="text-base font-bold text-ink mb-4">নতুন খরচ যোগ করুন</h2>
       <form onSubmit={async (e) => {
         e.preventDefault();
         setSubmitting(true);
@@ -1619,31 +1458,31 @@ const handleToggleProjectStatus = async (project) => {
       }} className="space-y-3">
 
         <div>
-          <label className="block text-xs font-semibold text-slate-400 mb-1.5">খরচের নাম</label>
+          <label className="block text-xs font-semibold text-muted mb-1.5">খরচের নাম</label>
           <input type="text" value={expenseForm.title}
             onChange={e => setExpenseForm(f => ({ ...f, title: e.target.value }))}
             placeholder="যেমন: মিটিং খরচ" required
-            className="w-full px-3 py-2.5 bg-slate-800 border border-white/10 rounded-xl text-white text-sm placeholder:text-slate-500 focus:outline-none focus:border-amber-400/50 transition-all" />
+            className="w-full px-3 py-2.5 bg-white border border-line rounded-lg text-ink text-sm placeholder:text-muted focus:outline-none focus:border-brand transition-colors" />
         </div>
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-semibold text-slate-400 mb-1.5">পরিমাণ (৳)</label>
+            <label className="block text-xs font-semibold text-muted mb-1.5">পরিমাণ (৳)</label>
             <input type="number" value={expenseForm.amount}
               onChange={e => setExpenseForm(f => ({ ...f, amount: e.target.value }))}
               placeholder="0" required
-              className="w-full px-3 py-2.5 bg-slate-800 border border-white/10 rounded-xl text-white text-sm placeholder:text-slate-500 focus:outline-none focus:border-amber-400/50 transition-all" />
+              className="w-full px-3 py-2.5 bg-white border border-line rounded-lg text-ink text-sm placeholder:text-muted focus:outline-none focus:border-brand transition-colors" />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-400 mb-1.5">তারিখ</label>
+            <label className="block text-xs font-semibold text-muted mb-1.5">তারিখ</label>
             <input type="date" value={expenseForm.date}
               onChange={e => setExpenseForm(f => ({ ...f, date: e.target.value }))}
-              className="w-full px-3 py-2.5 bg-slate-800 border border-white/10 rounded-xl text-white text-sm focus:outline-none focus:border-amber-400/50 transition-all" />
+              className="w-full px-3 py-2.5 bg-white border border-line rounded-lg text-ink text-sm focus:outline-none focus:border-brand transition-colors" />
           </div>
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-slate-400 mb-1.5">ক্যাটাগরি</label>
+          <label className="block text-xs font-semibold text-muted mb-1.5">ক্যাটাগরি</label>
           <div className="grid grid-cols-3 gap-2">
             {[
               { value: 'food', label: 'খাবার' },
@@ -1654,8 +1493,8 @@ const handleToggleProjectStatus = async (project) => {
             ].map(cat => (
               <button key={cat.value} type="button"
                 onClick={() => setExpenseForm(f => ({ ...f, category: cat.value }))}
-                className={`inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-semibold transition-all border ${expenseForm.category === cat.value ? 'bg-amber-500 text-white border-amber-500 shadow-lg shadow-amber-500/20' : 'bg-slate-800 border-white/5 text-slate-400 hover:bg-slate-700 hover:text-white'}`}>
-                {getCategoryIcon(cat.value, `w-3.5 h-3.5 ${expenseForm.category === cat.value ? 'text-white' : 'text-slate-450'}`)}
+                className={`inline-flex items-center justify-center gap-1.5 py-2.5 rounded-lg text-xs font-semibold transition-colors border ${expenseForm.category === cat.value ? 'bg-brand text-white border-brand' : 'bg-mist border-line text-muted hover:bg-mint hover:text-pine'}`}>
+                {getCategoryIcon(cat.value, `w-3.5 h-3.5 ${expenseForm.category === cat.value ? 'text-white' : 'text-muted'}`)}
                 <span>{cat.label}</span>
               </button>
             ))}
@@ -1663,15 +1502,15 @@ const handleToggleProjectStatus = async (project) => {
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-slate-400 mb-1.5">বিবরণ (ঐচ্ছিক)</label>
+          <label className="block text-xs font-semibold text-muted mb-1.5">বিবরণ (ঐচ্ছিক)</label>
           <input type="text" value={expenseForm.description}
             onChange={e => setExpenseForm(f => ({ ...f, description: e.target.value }))}
             placeholder="খরচের বিবরণ"
-            className="w-full px-3 py-2.5 bg-slate-800 border border-white/10 rounded-xl text-white text-sm placeholder:text-slate-500 focus:outline-none focus:border-amber-400/50 transition-all" />
+            className="w-full px-3 py-2.5 bg-white border border-line rounded-lg text-ink text-sm placeholder:text-muted focus:outline-none focus:border-brand transition-colors" />
         </div>
 
         <button type="submit" disabled={submitting}
-          className="w-full flex items-center justify-center gap-2 py-3 bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-500 hover:to-orange-600 text-white font-bold rounded-xl transition-all disabled:opacity-60">
+          className="w-full flex items-center justify-center gap-2 py-3 bg-brand hover:bg-pine text-white font-bold rounded-lg transition-colors disabled:opacity-60">
           {submitting && <span className="loading loading-spinner loading-xs" />}
           খরচ যোগ করুন
         </button>
@@ -1679,37 +1518,37 @@ const handleToggleProjectStatus = async (project) => {
     </div>
 
     {/* Expense List */}
-    <div className="bg-slate-900/50 border border-white/5 rounded-2xl p-5">
-      <h2 className="text-base font-bold text-white mb-4">
+    <div className="panel p-5">
+      <h2 className="text-base font-bold text-ink mb-4">
         খরচের তালিকা
-        <span className="ml-2 text-sm font-normal text-slate-400">
+        <span className="ml-2 text-sm font-normal text-muted">
           মোট: {expenses.reduce((sum, e) => sum + Number(e.amount), 0).toFixed(0)} ৳
         </span>
       </h2>
       {expenses.length === 0 ? (
-        <p className="text-center text-slate-500 text-sm py-8">কোনো খরচ নেই</p>
+        <p className="text-center text-muted text-sm py-8">কোনো খরচ নেই</p>
       ) : (
         <div className="space-y-2 max-h-96 overflow-y-auto">
           {expenses.map(expense => (
-            <div key={expense.id} className="flex items-center justify-between px-4 py-3 bg-slate-800/50 rounded-xl">
+            <div key={expense.id} className="flex items-center justify-between px-4 py-3 bg-mist rounded-lg">
               <div>
-                <p className="text-sm font-semibold text-white">{expense.title}</p>
+                <p className="text-sm font-semibold text-ink">{expense.title}</p>
                 <div className="flex items-center gap-2 mt-0.5">
-                  <span className="inline-flex items-center gap-1 text-xs text-slate-500 bg-slate-800/80 px-2 py-0.5 rounded-md border border-white/5">
-                    {getCategoryIcon(expense.category, "w-3 h-3 text-slate-400")}
+                  <span className="inline-flex items-center gap-1 text-xs text-muted bg-mist px-2 py-0.5 rounded-md border border-line">
+                    {getCategoryIcon(expense.category, "w-3 h-3 text-muted")}
                     <span>{new Date(expense.date).toLocaleDateString('bn-BD')}</span>
                   </span>
                 </div>
-                {expense.description && <p className="text-xs text-slate-500 italic mt-0.5">"{expense.description}"</p>}
+                {expense.description && <p className="text-xs text-muted italic mt-0.5">“{expense.description}”</p>}
               </div>
               <div className="flex items-center gap-3">
-                <p className="text-sm font-bold text-red-400">-{Number(expense.amount).toFixed(0)} ৳</p>
+                <p className="text-sm font-bold text-danger">-{Number(expense.amount).toFixed(0)} ৳</p>
                 <button onClick={async () => {
                   if (!confirm('এই খরচ মুছে ফেলবেন?')) return;
                   await api.delete(`/expenses/${expense.id}`);
                   showToast('খরচ মুছে ফেলা হয়েছে');
                   fetchAll();
-                }} className="p-1.5 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-colors">
+                }} className="p-1.5 rounded-lg text-muted hover:text-danger hover:bg-red-500/10 transition-colors">
                   <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
                   </svg>
@@ -1724,17 +1563,17 @@ const handleToggleProjectStatus = async (project) => {
 )}
 
         {/* ── Sheets Tab ── */}
-        {tab === "sheets" && (
+        {!waiting && tab === "sheets" && (
           <div className="space-y-6">
             {/* Generate / Update Sheet Form */}
-            <div className="bg-slate-900/50 border border-white/5 rounded-2xl p-5 max-w-xl">
-              <h2 className="text-base font-bold text-white mb-2 flex items-center gap-2">
-                <span className="w-7 h-7 rounded-lg bg-amber-500/10 flex items-center justify-center text-amber-400 text-sm">
-                  📋
+            <div className="panel p-5 max-w-xl">
+              <h2 className="text-base font-bold text-ink mb-2 flex items-center gap-2">
+                <span className="w-7 h-7 rounded-lg bg-sand flex items-center justify-center text-brand text-sm">
+                  —
                 </span>
                 নতুন শিট তৈরি বা আপডেট করুন
               </h2>
-              <p className="text-xs text-slate-400 mb-4">
+              <p className="text-xs text-muted mb-4">
                 যেকোনো মাসের আর্থিক হিসাব পুনরায় হিসাব (Recalculate) করতে বা নতুন শিট জেনারেট করতে ব্যবহার করুন।
               </p>
               <div className="flex items-center gap-3">
@@ -1746,7 +1585,7 @@ const handleToggleProjectStatus = async (project) => {
                       month: parseInt(e.target.value),
                     }))
                   }
-                  className="flex-1 px-3 py-2.5 bg-slate-800 border border-white/10 rounded-xl text-white text-sm focus:outline-none focus:border-amber-400/50 transition-all"
+                  className="flex-1 px-3 py-2.5 bg-white border border-line rounded-lg text-ink text-sm focus:outline-none focus:border-brand transition-colors"
                 >
                   {MONTH_NAMES.map((m, i) => (
                     <option key={i} value={i + 1}>
@@ -1763,12 +1602,12 @@ const handleToggleProjectStatus = async (project) => {
                       year: parseInt(e.target.value),
                     }))
                   }
-                  className="w-28 px-3 py-2.5 bg-slate-800 border border-white/10 rounded-xl text-white text-sm focus:outline-none focus:border-amber-400/50 transition-all"
+                  className="w-28 px-3 py-2.5 bg-white border border-line rounded-lg text-ink text-sm focus:outline-none focus:border-brand transition-colors"
                 />
                 <button
                   onClick={handleGenerateSheet}
                   disabled={submitting}
-                  className="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white text-xs font-bold rounded-xl transition-all shadow-lg shadow-amber-500/25 shrink-0 flex items-center gap-1.5"
+                  className="px-4 py-2.5 bg-brand hover:bg-pine disabled:opacity-50 text-white text-xs font-bold rounded-lg transition-colors shrink-0 flex items-center gap-1.5"
                 >
                   {submitting && <span className="loading loading-spinner loading-xs" />}
                   জেনারেট / আপডেট
@@ -1777,12 +1616,12 @@ const handleToggleProjectStatus = async (project) => {
             </div>
 
             {/* Sheets List */}
-            <div className="bg-slate-900/50 border border-white/5 rounded-2xl p-5">
-              <h2 className="text-base font-bold text-white mb-4">
+            <div className="panel p-5">
+              <h2 className="text-base font-bold text-ink mb-4">
                 সব শিট ({sheets.length})
               </h2>
               {sheets.length === 0 ? (
-                <p className="text-center text-slate-500 text-sm py-8">
+                <p className="text-center text-muted text-sm py-8">
                   কোনো শিট নেই
                 </p>
               ) : (
@@ -1790,23 +1629,23 @@ const handleToggleProjectStatus = async (project) => {
                   {sheets.map((sheet) => (
                     <div
                       key={sheet.id}
-                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-800/50 rounded-xl p-4"
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-mist rounded-lg p-4"
                     >
                       <div>
-                        <p className="text-sm font-bold text-white">
+                        <p className="text-sm font-bold text-ink">
                           {MONTH_NAMES[sheet.month - 1]} {sheet.year}
                         </p>
                         <div className="flex gap-3 mt-1">
-                          <span className="text-xs text-emerald-400">
+                          <span className="text-xs text-brand">
                             আয়:{" "}
                             {Number(sheet.totalMemberIncome) +
                               Number(sheet.totalProjectIncome)}{" "}
                             ৳
                           </span>
-                          <span className="text-xs text-red-400">
+                          <span className="text-xs text-danger">
                             ব্যয়: {sheet.totalSalary} ৳
                           </span>
-                          <span className="text-xs text-amber-400">
+                          <span className="text-xs text-brand">
                             হাতে: {sheet.cashInHand} ৳
                           </span>
                         </div>
@@ -1814,7 +1653,7 @@ const handleToggleProjectStatus = async (project) => {
                       <div className="flex items-center gap-2">
                         <Link
                           href={`/sheets/${sheet.id}`}
-                          className="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold rounded-lg transition-colors"
+                          className="px-3 py-1.5 bg-mint hover:bg-mint text-ink text-xs font-semibold rounded-lg transition-colors"
                         >
                           দেখুন
                         </Link>
@@ -1834,27 +1673,27 @@ const handleToggleProjectStatus = async (project) => {
             {fines.filter(f => f.status === 'pending').length > 0 && (
               <div className="bg-rose-500/10 border border-rose-500/20 rounded-2xl p-5 flex items-center justify-between">
                 <div>
-                  <p className="text-xs font-semibold text-rose-400">মোট বকেয়া জরিমানা</p>
-                  <h3 className="text-2xl font-black text-white mt-1">
+                  <p className="text-xs font-semibold text-danger">মোট বকেয়া জরিমানা</p>
+                  <h3 className="text-2xl font-bold text-ink mt-1">
                     {fines.filter(f => f.status === 'pending').reduce((sum, f) => sum + Number(f.amount), 0).toFixed(0)} ৳
                   </h3>
                 </div>
-                <div className="text-3xl">⚠️</div>
+                <div className="text-3xl">!</div>
               </div>
             )}
 
             {/* Pending Fines Table */}
-            <div className="bg-slate-900/50 border border-white/5 rounded-2xl p-5">
-              <h2 className="text-base font-bold text-white mb-4">
+            <div className="panel p-5">
+              <h2 className="text-base font-bold text-ink mb-4">
                 বকেয়া জরিমানা তালিকা ({fines.filter(f => f.status === 'pending').length})
               </h2>
               {fines.filter(f => f.status === 'pending').length === 0 ? (
-                <p className="text-center text-slate-500 py-6 text-sm">কোনো বকেয়া জরিমানা নেই</p>
+                <p className="text-center text-muted py-6 text-sm">কোনো বকেয়া জরিমানা নেই</p>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs border-collapse">
                     <thead>
-                      <tr className="border-b border-white/5 text-slate-400 font-semibold">
+                      <tr className="border-b border-line text-muted font-semibold">
                         <th className="py-3 px-4">সদস্য</th>
                         <th className="py-3 px-4">জরিমানার সংখ্যা</th>
                         <th className="py-3 px-4">কারণসমূহ</th>
@@ -1879,19 +1718,19 @@ const handleToggleProjectStatus = async (project) => {
                         }, {});
 
                         return Object.entries(grouped).map(([uid, data]) => (
-                          <tr key={uid} className="border-b border-white/5 hover:bg-white/5 transition-colors">
-                            <td className="py-3 px-4 text-white font-medium">{data.userName}</td>
-                            <td className="py-3 px-4 text-slate-400 font-bold">{data.items.length}টি</td>
-                            <td className="py-3 px-4 text-slate-300">
+                          <tr key={uid} className="border-b border-line hover:bg-mist transition-colors">
+                            <td className="py-3 px-4 text-ink font-medium">{data.userName}</td>
+                            <td className="py-3 px-4 text-muted font-bold">{data.items.length}টি</td>
+                            <td className="py-3 px-4 text-ink">
                               <div className="space-y-1">
                                 {data.items.map((item) => (
-                                  <div key={item.id} className="text-[11px] text-slate-400">
+                                  <div key={item.id} className="text-xs text-muted">
                                     • {item.reason} ({Number(item.amount).toFixed(0)} ৳)
                                   </div>
                                 ))}
                               </div>
                             </td>
-                            <td className="py-3 px-4 text-rose-400 font-bold">{data.total.toFixed(0)} ৳</td>
+                            <td className="py-3 px-4 text-danger font-bold">{data.total.toFixed(0)} ৳</td>
                           </tr>
                         ));
                       })()}
@@ -1902,17 +1741,17 @@ const handleToggleProjectStatus = async (project) => {
             </div>
 
             {/* Paid Fines Table */}
-            <div className="bg-slate-900/50 border border-white/5 rounded-2xl p-5">
-              <h2 className="text-base font-bold text-white mb-4">
+            <div className="panel p-5">
+              <h2 className="text-base font-bold text-ink mb-4">
                 পরিশোধিত জরিমানা তালিকা ({fines.filter(f => f.status === 'paid').length})
               </h2>
               {fines.filter(f => f.status === 'paid').length === 0 ? (
-                <p className="text-center text-slate-500 py-6 text-sm">কোনো পরিশোধিত জরিমানা নেই</p>
+                <p className="text-center text-muted py-6 text-sm">কোনো পরিশোধিত জরিমানা নেই</p>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs border-collapse">
                     <thead>
-                      <tr className="border-b border-white/5 text-slate-400 font-semibold">
+                      <tr className="border-b border-line text-muted font-semibold">
                         <th className="py-3 px-4">সদস্য</th>
                         <th className="py-3 px-4">অ্যামাউন্ট</th>
                         <th className="py-3 px-4">কারণ</th>
@@ -1922,13 +1761,13 @@ const handleToggleProjectStatus = async (project) => {
                     </thead>
                     <tbody>
                       {fines.filter(f => f.status === 'paid').map((fine) => (
-                        <tr key={fine.id} className="border-b border-white/5 hover:bg-white/5 transition-colors">
-                          <td className="py-3 px-4 text-white font-medium">{fine.user?.name || `User ID: ${fine.userId}`}</td>
-                          <td className="py-3 px-4 text-emerald-400 font-bold">{Number(fine.amount).toFixed(0)} ৳</td>
-                          <td className="py-3 px-4 text-slate-300">{fine.reason}</td>
-                          <td className="py-3 px-4 text-slate-400">{new Date(fine.createdAt).toLocaleDateString('bn-BD')}</td>
+                        <tr key={fine.id} className="border-b border-line hover:bg-mist transition-colors">
+                          <td className="py-3 px-4 text-ink font-medium">{fine.user?.name || `User ID: ${fine.userId}`}</td>
+                          <td className="py-3 px-4 text-brand font-bold">{Number(fine.amount).toFixed(0)} ৳</td>
+                          <td className="py-3 px-4 text-ink">{fine.reason}</td>
+                          <td className="py-3 px-4 text-muted">{new Date(fine.createdAt).toLocaleDateString('bn-BD')}</td>
                           <td className="py-3 px-4">
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-semibold">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/10 text-brand border border-emerald-500/20 font-semibold">
                               পরিশোধিত
                             </span>
                           </td>
@@ -1943,56 +1782,56 @@ const handleToggleProjectStatus = async (project) => {
         )}
 
         {/* ── Settings Tab ── */}
-        {tab === 'settings' && (
+        {!waiting && tab === 'settings' && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               {/* Opening Balance Form */}
-              <div className="bg-slate-900/50 border border-white/5 rounded-2xl p-5">
-                <h2 className="text-base font-bold text-white mb-1">প্রারম্ভিক ব্যালেন্স (হাতে নগদ/বিনিয়োগ)</h2>
-                <p className="text-xs text-slate-400 mb-4">ওয়েবসাইট চালু হওয়ার আগের মূল তহবিল হিসাব</p>
+              <div className="panel p-5">
+                <h2 className="text-base font-bold text-ink mb-1">প্রারম্ভিক ব্যালেন্স (হাতে নগদ/বিনিয়োগ)</h2>
+                <p className="text-xs text-muted mb-4">ওয়েবসাইট চালু হওয়ার আগের মূল তহবিল হিসাব</p>
 
                 {/* ✅ Settings দেখাও */}
                 {currentSettings && Number(currentSettings.openingCashInHand) > 0 && (
-                  <div className="bg-emerald-500/5 border border-emerald-500/10 rounded-xl p-3 mb-4">
-                    <p className="text-xs text-emerald-400 font-semibold flex items-center gap-1">
-                      <svg className="w-3.5 h-3.5 text-emerald-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                  <div className="bg-emerald-500/5 border border-emerald-500/10 rounded-lg p-3 mb-4">
+                    <p className="text-xs text-brand font-semibold flex items-center gap-1">
+                      <svg className="w-3.5 h-3.5 text-brand shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
                         <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                       </svg>
                       সেটিংস সংরক্ষিত আছে
                     </p>
                     <div className="flex gap-4 mt-2">
-                      <span className="text-xs text-slate-400">নগদ: <span className="text-white font-semibold">{Number(currentSettings.openingCashInHand).toFixed(0)} ৳</span></span>
+                      <span className="text-xs text-muted">নগদ: <span className="text-ink font-semibold">{Number(currentSettings.openingCashInHand).toFixed(0)} ৳</span></span>
                     </div>
-                    <p className="text-xs text-slate-500 mt-1">{MONTH_NAMES[(currentSettings.openingMonth || 1) - 1]} {currentSettings.openingYear} থেকে শুরু</p>
+                    <p className="text-xs text-muted mt-1">{MONTH_NAMES[(currentSettings.openingMonth || 1) - 1]} {currentSettings.openingYear} থেকে শুরু</p>
                   </div>
                 )}
 
                 <form onSubmit={handleSettingsSave} className="space-y-3">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-400 mb-1.5">হাতে নগদ (৳)</label>
+                    <label className="block text-xs font-semibold text-muted mb-1.5">হাতে নগদ (৳)</label>
                     <input type="number" value={settingsForm.openingCashInHand}
                       onChange={e => setSettingsForm(f => ({ ...f, openingCashInHand: e.target.value }))}
                       placeholder="যেমন: 21028"
-                      className="w-full px-3 py-2.5 bg-slate-800 border border-white/10 rounded-xl text-white text-sm placeholder:text-slate-500 focus:outline-none focus:border-amber-400/50 transition-all" />
+                      className="w-full px-3 py-2.5 bg-white border border-line rounded-lg text-ink text-sm placeholder:text-muted focus:outline-none focus:border-brand transition-colors" />
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-semibold text-slate-400 mb-1.5">থেকে মাস</label>
+                      <label className="block text-xs font-semibold text-muted mb-1.5">থেকে মাস</label>
                       <select value={settingsForm.openingMonth}
                         onChange={e => setSettingsForm(f => ({ ...f, openingMonth: parseInt(e.target.value) }))}
-                        className="w-full px-3 py-2.5 bg-slate-800 border border-white/10 rounded-xl text-white text-sm focus:outline-none focus:border-amber-400/50 transition-all">
+                        className="w-full px-3 py-2.5 bg-white border border-line rounded-lg text-ink text-sm focus:outline-none focus:border-brand transition-colors">
                         {MONTH_NAMES.map((m, i) => <option key={i} value={i + 1}>{m}</option>)}
                       </select>
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-slate-400 mb-1.5">বছর</label>
+                      <label className="block text-xs font-semibold text-muted mb-1.5">বছর</label>
                       <input type="number" value={settingsForm.openingYear}
                         onChange={e => setSettingsForm(f => ({ ...f, openingYear: parseInt(e.target.value) }))}
-                        className="w-full px-3 py-2.5 bg-slate-800 border border-white/10 rounded-xl text-white text-sm focus:outline-none focus:border-amber-400/50 transition-all" />
+                        className="w-full px-3 py-2.5 bg-white border border-line rounded-lg text-ink text-sm focus:outline-none focus:border-brand transition-colors" />
                     </div>
                   </div>
                   <button type="submit" disabled={submitting}
-                    className="w-full flex items-center justify-center gap-2 py-3 bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-500 hover:to-orange-600 text-white font-bold rounded-xl transition-all disabled:opacity-60">
+                    className="w-full flex items-center justify-center gap-2 py-3 bg-brand hover:bg-pine text-white font-bold rounded-lg transition-colors disabled:opacity-60">
                     {submitting && <span className="loading loading-spinner loading-xs" />}
                     সেটিংস সংরক্ষণ করুন
                   </button>
@@ -2000,14 +1839,14 @@ const handleToggleProjectStatus = async (project) => {
               </div>
 
               {/* Member pre-launch Opening Balance Form */}
-              <div className="bg-slate-900/50 border border-white/5 rounded-2xl p-5 h-fit">
-                <h2 className="text-base font-bold text-white mb-1">সদস্যের প্রাক-লঞ্চ পেমেন্ট (Opening Balance)</h2>
-                <p className="text-xs text-slate-400 mb-4">ওয়েবসাইট চালুর আগে কোনো সদস্য কত টাকা জমা দিয়েছিলেন</p>
+              <div className="panel p-5 h-fit">
+                <h2 className="text-base font-bold text-ink mb-1">সদস্যের প্রাক-লঞ্চ পেমেন্ট (Opening Balance)</h2>
+                <p className="text-xs text-muted mb-4">ওয়েবসাইট চালুর আগে কোনো সদস্য কত টাকা জমা দিয়েছিলেন</p>
                 <form onSubmit={handleOpeningBalanceSubmit} className="space-y-3">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-400 mb-1.5">সদস্য</label>
+                    <label className="block text-xs font-semibold text-muted mb-1.5">সদস্য</label>
                     <select name="userId" required
-                      className="w-full px-3 py-2.5 bg-slate-800 border border-white/10 rounded-xl text-white text-sm focus:outline-none focus:border-amber-400/50 transition-all">
+                      className="w-full px-3 py-2.5 bg-white border border-line rounded-lg text-ink text-sm focus:outline-none focus:border-brand transition-colors">
                       <option value="">সদস্য নির্বাচন করুন</option>
                       {allUsers.map(u => (
                         <option key={u.id} value={u.id}>
@@ -2017,28 +1856,28 @@ const handleToggleProjectStatus = async (project) => {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-400 mb-1.5">মোট পরিশোধিত পরিমাণ (৳)</label>
+                    <label className="block text-xs font-semibold text-muted mb-1.5">মোট পরিশোধিত পরিমাণ (৳)</label>
                     <input type="number" name="totalPaid" required placeholder="যেমন: ৪০০০"
-                      className="w-full px-3 py-2.5 bg-slate-800 border border-white/10 rounded-xl text-white text-sm placeholder:text-slate-500 focus:outline-none focus:border-amber-400/50 transition-all" />
+                      className="w-full px-3 py-2.5 bg-white border border-line rounded-lg text-ink text-sm placeholder:text-muted focus:outline-none focus:border-brand transition-colors" />
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-semibold text-slate-400 mb-1.5">পর্যন্ত মাস</label>
+                      <label className="block text-xs font-semibold text-muted mb-1.5">পর্যন্ত মাস</label>
                       <select name="upToMonth" required
-                        className="w-full px-3 py-2.5 bg-slate-800 border border-white/10 rounded-xl text-white text-sm focus:outline-none focus:border-amber-400/50 transition-all">
+                        className="w-full px-3 py-2.5 bg-white border border-line rounded-lg text-ink text-sm focus:outline-none focus:border-brand transition-colors">
                         {MONTH_NAMES.map((m, i) => (
                           <option key={i} value={i + 1}>{m}</option>
                         ))}
                       </select>
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-slate-400 mb-1.5">বছর</label>
+                      <label className="block text-xs font-semibold text-muted mb-1.5">বছর</label>
                       <input type="number" name="upToYear" defaultValue={new Date().getFullYear()}
-                        className="w-full px-3 py-2.5 bg-slate-800 border border-white/10 rounded-xl text-white text-sm focus:outline-none focus:border-amber-400/50 transition-all" />
+                        className="w-full px-3 py-2.5 bg-white border border-line rounded-lg text-ink text-sm focus:outline-none focus:border-brand transition-colors" />
                     </div>
                   </div>
                   <button type="submit" disabled={submitting}
-                    className="w-full flex items-center justify-center gap-2 py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl transition-all disabled:opacity-60">
+                    className="w-full flex items-center justify-center gap-2 py-3 bg-brand hover:bg-pine text-white font-bold rounded-lg transition-colors disabled:opacity-60">
                     {submitting && <span className="loading loading-spinner loading-xs" />}
                     ব্যালেন্স সেট করুন
                   </button>
@@ -2047,14 +1886,14 @@ const handleToggleProjectStatus = async (project) => {
             </div>
 
             {/* ✅ Danger Zone */}
-            <div className="bg-red-950/20 border border-red-500/10 rounded-2xl p-6 shadow-xl max-w-4xl mx-auto">
-              <h2 className="text-base font-black text-red-400 mb-1.5 flex items-center gap-2">
-                <svg className="w-5 h-5 animate-pulse text-red-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+            <div className="bg-blush border border-red-500/10 rounded-2xl p-6 max-w-4xl mx-auto">
+              <h2 className="text-base font-bold text-danger mb-1.5 flex items-center gap-2">
+                <svg className="w-5 h-5 text-danger shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                 </svg>
-                ⚠️ বিপজ্জনক অঞ্চল (Danger Zone)
+                ! বিপজ্জনক অঞ্চল (Danger Zone)
               </h2>
-              <p className="text-xs text-slate-400 mb-5">
+              <p className="text-xs text-muted mb-5">
                 নিচের অ্যাকশনগুলো স্থায়ীভাবে ডেটা মুছে ফেলবে এবং এটি আর কোনোভাবেই পুনরুদ্ধার বা পূর্বাবস্থায় ফিরিয়ে নেওয়া সম্ভব নয়। অনুগ্রহ করে সতর্কতার সাথে ব্যবহার করুন।
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -2067,9 +1906,9 @@ const handleToggleProjectStatus = async (project) => {
                   { label: 'সব সাধারণ খরচ মুছুন', endpoint: '/expenses/reset/all' },
                 ].map((item, i) => (
                   <button key={i} onClick={() => handleReset(item.label, item.endpoint)}
-                    className="w-full flex items-center justify-between px-4 py-3.5 bg-red-950/30 hover:bg-red-500/10 border border-red-500/10 hover:border-red-500/20 rounded-xl text-xs font-bold text-red-400 transition-all active:scale-[0.98]">
+                    className="w-full flex items-center justify-between px-4 py-3.5 bg-blush hover:bg-red-500/10 border border-red-500/10 hover:border-red-500/20 rounded-lg text-xs font-bold text-danger transition-colors">
                     <span>{item.label}</span>
-                    <svg className="w-4 h-4 text-red-500/70" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <svg className="w-4 h-4 text-danger" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                       <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                     </svg>
                   </button>
@@ -2083,10 +1922,10 @@ const handleToggleProjectStatus = async (project) => {
           {/* Right Column - Notice Board */}
           <div className="lg:col-span-1 space-y-6">
             {/* সদস্যদের বকেয়া তালিকা */}
-            <div className="bg-gradient-to-b from-slate-800/40 to-slate-900/60 backdrop-blur-md border border-white/10 shadow-2xl rounded-3xl p-6">
-              <h2 className="text-base font-bold text-white mb-4 flex items-center gap-2">
-                <span className="w-7 h-7 rounded-lg bg-red-500/10 flex items-center justify-center text-red-400 text-sm">
-                  ⚠️
+            <div className="panel p-6">
+              <h2 className="text-base font-bold text-ink mb-4 flex items-center gap-2">
+                <span className="w-7 h-7 rounded-lg bg-red-500/10 flex items-center justify-center text-danger text-sm">
+                  !
                 </span>
                 সদস্যদের বকেয়া তালিকা
               </h2>
@@ -2095,18 +1934,18 @@ const handleToggleProjectStatus = async (project) => {
                   .filter(u => u.isApproved && u.dueAmount > 0)
                   .sort((a, b) => b.dueAmount - a.dueAmount)
                   .map(u => (
-                    <div key={u.id} className="flex items-center justify-between p-3.5 bg-white/[0.02] hover:bg-white/[0.06] rounded-2xl border border-white/[0.02] hover:border-white/10 transition-all shadow-sm">
+                    <div key={u.id} className="flex items-center justify-between p-3.5 bg-mist hover:bg-mint rounded-lg transition-colors">
                       <div className="flex items-center gap-2">
-                        <div className="w-6 h-6 rounded-md bg-rose-500/10 flex items-center justify-center text-rose-400 text-xs font-bold shrink-0">
-                          {u.name ? u.name[0] : '👥'}
+                        <div className="w-6 h-6 rounded-md bg-rose-500/10 flex items-center justify-center text-danger text-xs font-bold shrink-0">
+                          {u.name ? u.name[0] : '—'}
                         </div>
-                        <span className="text-xs font-bold text-slate-200">{u.name}</span>
+                        <span className="text-xs font-bold text-ink">{u.name}</span>
                       </div>
-                      <span className="text-xs font-black text-rose-400">{u.dueAmount} ৳</span>
+                      <span className="text-xs font-bold text-danger">{u.dueAmount} ৳</span>
                     </div>
                   ))}
                 {allUsers.filter(u => u.isApproved && u.dueAmount > 0).length === 0 && (
-                  <p className="text-xs text-slate-500 text-center py-4">কারো কোনো বকেয়া নেই! 🎉</p>
+                  <p className="text-xs text-muted text-center py-4">কারো কোনো বকেয়া নেই! </p>
                 )}
               </div>
             </div>

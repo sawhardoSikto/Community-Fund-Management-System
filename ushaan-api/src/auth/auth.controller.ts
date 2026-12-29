@@ -1,3 +1,4 @@
+import type { AuthenticatedRequest } from '../auth/authenticated-request';
 import {
   Controller,
   Post,
@@ -17,15 +18,11 @@ import { multerConfig } from '../common/multer.config';
 
 @Controller('auth')
 export class AuthController {
-  constructor(
-    private authService: AuthService,
-  ) {}
+  constructor(private authService: AuthService) {}
 
   @IsPublic()
   @Post('register')
-  @UseInterceptors(
-    FileInterceptor('photo', multerConfig),
-  )
+  @UseInterceptors(FileInterceptor('photo', multerConfig))
   register(
     @Body() dto: RegisterDto,
     @UploadedFile() file: Express.Multer.File,
@@ -41,21 +38,17 @@ export class AuthController {
 
   @IsPublic()
   @Post('forgot-password')
-  forgotPassword(
-    @Body() dto: ForgotPasswordDto,
-  ) {
+  forgotPassword(@Body() dto: ForgotPasswordDto) {
     return this.authService.forgotPassword(dto);
   }
 
   @Get('me')
-  getProfile(@Request() req) {
-    return this.authService.getProfile(
-      req.user.id,
-    );
+  getProfile(@Request() req: AuthenticatedRequest) {
+    return this.authService.getProfile(req.user.id);
   }
 
   @Get('current-user')
-  getCurrentUser(@Request() req) {
+  getCurrentUser(@Request() req: AuthenticatedRequest) {
     return req.user;
   }
 }

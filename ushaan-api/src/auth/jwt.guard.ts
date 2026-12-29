@@ -13,24 +13,19 @@ export class JwtGuard extends AuthGuard('jwt') {
   canActivate(
     context: ExecutionContext,
   ): boolean | Promise<boolean> | Observable<boolean> {
-    
-    
     const isPublic = this.reflector.getAllAndOverride<boolean>('isPublic', [
       context.getHandler(),
       context.getClass(),
     ]);
 
-
     if (isPublic) {
       return true;
     }
 
-
     return super.canActivate(context);
   }
 
-
-  handleRequest(err: any, user: any) {
+  handleRequest<TUser>(err: unknown, user: TUser): TUser {
     if (err || !user) {
       throw new UnauthorizedException('Invalid or missing token');
     }

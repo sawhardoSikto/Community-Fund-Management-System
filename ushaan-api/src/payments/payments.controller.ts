@@ -1,4 +1,17 @@
-import { Controller, Get, Post, Patch, Body, Param, Query, Request, ParseIntPipe, UseGuards, Delete } from '@nestjs/common';
+import type { AuthenticatedRequest } from '../auth/authenticated-request';
+import {
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Body,
+  Param,
+  Query,
+  Request,
+  ParseIntPipe,
+  UseGuards,
+  Delete,
+} from '@nestjs/common';
 import { PaymentsService } from './payments.service';
 import { CreatePaymentDto } from './dto/create-payment.dto';
 import { UpdatePaymentDto } from './dto/update-payment.dto';
@@ -14,20 +27,23 @@ export class PaymentsController {
 
   // ✅ Member — payment submit করো
   @Post()
-  createPayment(@Body() dto: CreatePaymentDto, @Request() req) {
+  createPayment(
+    @Body() dto: CreatePaymentDto,
+    @Request() req: AuthenticatedRequest,
+  ) {
     return this.paymentsService.createPayment(req.user.id, dto);
   }
 
   // ✅ Member — নিজের payments দেখো
   @Get('my')
-  getMyPayments(@Request() req) {
+  getMyPayments(@Request() req: AuthenticatedRequest) {
     return this.paymentsService.getMyPayments(req.user.id);
   }
 
   // ✅ Member — নিজের due history দেখো
   @Get('my/dues')
   getMyDues(
-    @Request() req,
+    @Request() req: AuthenticatedRequest,
     @Query('month') month?: number,
     @Query('year') year?: number,
   ) {
@@ -54,7 +70,7 @@ export class PaymentsController {
 
   // ✅ Next unpaid month checking for self
   @Get('my/next-unpaid')
-  getMyNextUnpaid(@Request() req) {
+  getMyNextUnpaid(@Request() req: AuthenticatedRequest) {
     return this.paymentsService.getNextUnpaidMonthAndYear(req.user.id);
   }
 
@@ -78,8 +94,9 @@ export class PaymentsController {
   getAllPayments(
     @Query('month') month?: number,
     @Query('year') year?: number,
+    @Query('view') view?: string,
   ) {
-    return this.paymentsService.getAllPayments(month, year);
+    return this.paymentsService.getAllPayments(month, year, view === 'review');
   }
 
   // ✅ Accountant — payment approve/reject করো
@@ -88,58 +105,61 @@ export class PaymentsController {
   updateStatus(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdatePaymentDto,
-    @Request() req,
+    @Request() req: AuthenticatedRequest,
   ) {
     return this.paymentsService.updatePaymentStatus(id, req.user.id, dto);
   }
 
   // ✅ Admin/Accountant — manually payment add করো (auto approved)
   @Post('manual')
-@Roles('admin', 'accountant')
-createManualPayment(@Body() dto: ManualPaymentDto, @Request() req) {
-  return this.paymentsService.createManualPayment(dto, req.user.id);
-}
+  @Roles('admin', 'accountant')
+  createManualPayment(
+    @Body() dto: ManualPaymentDto,
+    @Request() req: AuthenticatedRequest,
+  ) {
+    return this.paymentsService.createManualPayment(dto, req.user.id);
+  }
 
-// ✅ Admin — member opening balance set করো
-@Post('opening-balance')
-@Roles('admin', 'accountant')
-setMemberOpeningBalance(
-  @Body() dto: MemberOpeningBalanceDto,
-  @Request() req,
-) {
-  return this.paymentsService.setMemberOpeningBalance(dto, req.user.id);
-}
+  // ✅ Admin — member opening balance set করো
+  @Post('opening-balance')
+  @Roles('admin', 'accountant')
+  setMemberOpeningBalance(
+    @Body() dto: MemberOpeningBalanceDto,
+    @Request() req: AuthenticatedRequest,
+  ) {
+    return this.paymentsService.setMemberOpeningBalance(dto, req.user.id);
+  }
 
-// ✅ সব member এর opening balance দেখো
-@Get('opening-balances')
-@Roles('admin', 'accountant', 'general_secretary')
-getAllOpeningBalances() {
-  return this.paymentsService.getAllOpeningBalances();
-}
+  // ✅ সব member এর opening balance দেখো
+  @Get('opening-balances')
+  @Roles('admin', 'accountant', 'general_secretary')
+  getAllOpeningBalances() {
+    return this.paymentsService.getAllOpeningBalances();
+  }
 
-// ✅ Member এর total paid
-@Get('total-paid/:userId')
-@Roles('admin', 'accountant')
-getMemberTotalPaid(@Param('userId', ParseIntPipe) userId: number) {
-  return this.paymentsService.getMemberTotalPaid(userId);
-}
+  // ✅ Member এর total paid
+  @Get('total-paid/:userId')
+  @Roles('admin', 'accountant')
+  getMemberTotalPaid(@Param('userId', ParseIntPipe) userId: number) {
+    return this.paymentsService.getMemberTotalPaid(userId);
+  }
 
-// ✅ নিজের total paid
-@Get('my/total-paid')
-getMyTotalPaid(@Request() req) {
-  return this.paymentsService.getMemberTotalPaid(req.user.id);
-}
-@Delete('reset')
-@Roles('admin', 'accountant')
-async resetPayments() {
-  await this.paymentsService.resetAll();
-  return { message: 'All payments deleted' };
-}
+  // ✅ নিজের total paid
+  @Get('my/total-paid')
+  getMyTotalPaid(@Request() req: AuthenticatedRequest) {
+    return this.paymentsService.getMemberTotalPaid(req.user.id);
+  }
+  @Delete('reset')
+  @Roles('admin', 'accountant')
+  async resetPayments() {
+    await this.paymentsService.resetAll();
+    return { message: 'All payments deleted' };
+  }
 
-@Delete('opening-balances/reset')
-@Roles('admin', 'accountant')
-async resetOpeningBalances() {
-  await this.paymentsService.resetOpeningBalances();
-  return { message: 'All opening balances deleted' };
-}
+  @Delete('opening-balances/reset')
+  @Roles('admin', 'accountant')
+  async resetOpeningBalances() {
+    await this.paymentsService.resetOpeningBalances();
+    return { message: 'All opening balances deleted' };
+  }
 }

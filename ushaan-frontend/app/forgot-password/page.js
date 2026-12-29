@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import AuthFrame from '@/components/AuthFrame';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import api from '@/lib/api';
@@ -53,37 +54,13 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center p-4">
-      <div className="w-full max-w-md">
-
-    {/* Logo */}
-        <div className="text-center mb-6">
-<div className="flex justify-center mb-6">
-  <div className="relative">
-    <img
-      src="/ushaan.png"
-      alt="ঊষাণ"
-      className="w-20 h-20 rounded-2xl object-contain shadow-lg shadow-amber-500/30"
-      onError={(e) => {
-        e.target.style.display = "none";
-        e.target.nextSibling.style.display = "flex";
-      }}
-    />
-
-    <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 items-center justify-center text-3xl font-black text-white shadow-lg shadow-amber-500/30 hidden">
-      ঊ
-    </div>
-  </div>
-</div>
-          <h1 className="text-3xl font-black text-white">
-            ঊষাণ
-          </h1>
-
+    <AuthFrame title="পাসওয়ার্ড পরিবর্তন" intro="">
+        <div className="mb-6">
           {sent ? (
             <>
               <div className="w-14 h-14 rounded-2xl bg-emerald-500/20 flex items-center justify-center mx-auto mt-4 mb-3">
                 <svg
-                  className="w-7 h-7 text-emerald-400"
+                  className="w-7 h-7 text-brand"
                   fill="none"
                   viewBox="0 0 24 24"
                   stroke="currentColor"
@@ -97,17 +74,17 @@ export default function ForgotPasswordPage() {
                 </svg>
               </div>
 
-              <p className="text-emerald-400 font-bold text-lg mt-2">
+              <p className="text-brand font-bold text-lg mt-2">
                 পাসওয়ার্ড পরিবর্তন হয়েছে!
               </p>
 
-              <p className="text-slate-400 text-sm mt-1">
+              <p className="text-muted text-sm mt-1">
                 লগইন পেজে নিয়ে যাচ্ছি...
               </p>
             </>
           ) : (
             <>
-              <p className="text-slate-400 text-sm mt-2">
+              <p className="text-muted text-sm mt-2">
                 ইমেইল, ফোন ও NID দিয়ে পরিচয় যাচাই করুন
               </p>
             </>
@@ -115,10 +92,10 @@ export default function ForgotPasswordPage() {
         </div>
 
         {!sent && (
-          <div className="bg-white/5 backdrop-blur-xl border border-white/10 rounded-3xl p-8 shadow-2xl">
+          <div>
 
             {error && (
-              <div className="flex items-center gap-2.5 bg-red-500/10 border border-red-500/20 text-red-400 rounded-xl px-4 py-3 mb-5 text-sm">
+              <div role="alert" className="flex items-center gap-2.5 bg-red-500/10 border border-red-500/20 text-danger rounded-lg px-4 py-3 mb-5 text-sm">
                 <svg
                   className="w-4 h-4 shrink-0"
                   fill="none"
@@ -140,99 +117,99 @@ export default function ForgotPasswordPage() {
             <form onSubmit={handleSubmit} className="space-y-4">
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-2">
+                <label htmlFor="email" className="block text-sm font-semibold text-ink mb-2">
                   ইমেইল ঠিকানা
                 </label>
 
                 <input
                   type="email"
-                  value={email}
+                  autoComplete="email" id="email" value={email}
                   onChange={(e) => {
                     setEmail(e.target.value);
                     setError('');
                   }}
                   placeholder="example@gmail.com"
                   required
-                  className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white placeholder:text-slate-500 text-sm focus:outline-none focus:border-amber-400/50 focus:ring-2 focus:ring-amber-400/10 transition-all"
+                  className="auth-input"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-2">
+                <label htmlFor="phone" className="block text-sm font-semibold text-ink mb-2">
                   ফোন নম্বর
                 </label>
 
                 <input
                   type="text"
-                  value={phone}
+                  id="phone" value={phone}
                   onChange={(e) => {
                     setPhone(e.target.value);
                     setError('');
                   }}
                   placeholder="01XXXXXXXXX"
                   required
-                  className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white placeholder:text-slate-500 text-sm focus:outline-none focus:border-amber-400/50 focus:ring-2 focus:ring-amber-400/10 transition-all"
+                  className="auth-input"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-2">
+                <label htmlFor="nid" className="block text-sm font-semibold text-ink mb-2">
                   NID নম্বর
                 </label>
 
                 <input
                   type="text"
-                  value={nid}
+                  id="nid" value={nid}
                   onChange={(e) => {
                     setNid(e.target.value);
                     setError('');
                   }}
                   placeholder="NID Number"
                   required
-                  className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white placeholder:text-slate-500 text-sm focus:outline-none focus:border-amber-400/50 focus:ring-2 focus:ring-amber-400/10 transition-all"
+                  className="auth-input"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-2">
+                <label htmlFor="newPassword" className="block text-sm font-semibold text-ink mb-2">
                   নতুন পাসওয়ার্ড
                 </label>
 
                 <input
                   type="password"
-                  value={newPassword}
+                  id="newPassword" value={newPassword}
                   onChange={(e) => {
                     setNewPassword(e.target.value);
                     setError('');
                   }}
                   placeholder="******"
                   required
-                  className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white placeholder:text-slate-500 text-sm focus:outline-none focus:border-amber-400/50 focus:ring-2 focus:ring-amber-400/10 transition-all"
+                  className="auth-input"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-2">
+                <label htmlFor="confirmPassword" className="block text-sm font-semibold text-ink mb-2">
                   পাসওয়ার্ড নিশ্চিত করুন
                 </label>
 
                 <input
                   type="password"
-                  value={confirmPassword}
+                  id="confirmPassword" value={confirmPassword}
                   onChange={(e) => {
                     setConfirmPassword(e.target.value);
                     setError('');
                   }}
                   placeholder="******"
                   required
-                  className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white placeholder:text-slate-500 text-sm focus:outline-none focus:border-amber-400/50 focus:ring-2 focus:ring-amber-400/10 transition-all"
+                  className="auth-input"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full flex items-center justify-center gap-2 py-3 bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-500 hover:to-orange-600 text-white font-bold rounded-xl shadow-lg shadow-amber-500/20 transition-all active:scale-[0.98] disabled:opacity-60"
+                className="action w-full mt-2"
               >
                 {loading && (
                   <span className="loading loading-spinner loading-xs" />
@@ -247,15 +224,14 @@ export default function ForgotPasswordPage() {
           </div>
         )}
 
-        <p className="text-center text-slate-400 text-sm mt-6">
+        <p className="text-center text-muted text-sm mt-6">
           <Link
             href="/login"
-            className="text-amber-400 font-semibold hover:text-amber-300 transition-colors"
+            className="text-brand font-semibold hover:text-pine transition-colors"
           >
             ← লগইনে ফিরুন
           </Link>
         </p>
-      </div>
-    </div>
+    </AuthFrame>
   );
 }

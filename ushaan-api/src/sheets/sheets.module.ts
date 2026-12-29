@@ -17,7 +17,7 @@ import { NotificationsModule } from 'src/notifications/notifications.module';
     forwardRef(() => PaymentsModule),
     forwardRef(() => ProjectsModule),
     forwardRef(() => SalariesModule),
-    UsersModule,  
+    UsersModule,
     SettingsModule,
     forwardRef(() => ExpensesModule), // ✅ নতুন - ExpenseService ব্যবহার করার জন্য
     NotificationsModule, // ✅ নতুন - NotificationsService ব্যবহার করার জন্য

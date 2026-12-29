@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Fine, FineStatus } from './entities/fine.entity';
@@ -12,7 +16,7 @@ export class FinesService {
     private readonly fineRepo: Repository<Fine>,
     @InjectRepository(User)
     private readonly userRepo: Repository<User>,
-  ) { }
+  ) {}
 
   async create(dto: CreateFineDto): Promise<Fine> {
     const user = await this.userRepo.findOne({ where: { id: dto.userId } });

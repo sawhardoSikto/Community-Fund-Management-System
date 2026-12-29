@@ -1,7 +1,13 @@
-import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, JoinColumn, CreateDateColumn } from 'typeorm';
+import {
+  Entity,
+  Index,
+  PrimaryGeneratedColumn,
+  Column,
+  ManyToOne,
+  JoinColumn,
+  CreateDateColumn,
+} from 'typeorm';
 import { User } from '../../users/entities/user.entity';
-import { IsInt, IsNotEmpty, IsString, Min, Max, IsEnum, IsOptional } from 'class-validator';
-import { Type } from 'class-transformer';
 
 export enum PaymentStatus {
   PENDING = 'pending',
@@ -17,6 +23,9 @@ export enum PaymentMethod {
 }
 
 @Entity()
+@Index(['userId', 'year', 'month'])
+@Index(['status', 'capturedInYear', 'capturedInMonth'])
+@Index(['status', 'createdAt'])
 export class Payment {
   @PrimaryGeneratedColumn()
   id!: number;

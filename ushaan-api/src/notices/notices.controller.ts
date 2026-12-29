@@ -1,4 +1,16 @@
-import { Controller, Get, Post, Patch, Delete, Body, Param, ParseIntPipe, UseGuards, Request } from '@nestjs/common';
+import type { AuthenticatedRequest } from '../auth/authenticated-request';
+import {
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Delete,
+  Body,
+  Param,
+  ParseIntPipe,
+  UseGuards,
+  Request,
+} from '@nestjs/common';
 import { NoticesService } from './notices.service';
 import { CreateNoticeDto } from './dto/create-notice.dto';
 import { UpdateNoticeDto } from './dto/update-notice.dto';
@@ -22,7 +34,7 @@ export class NoticesController {
 
   @Post()
   @Roles('admin', 'accountant', 'general_secretary')
-  create(@Body() dto: CreateNoticeDto, @Request() req) {
+  create(@Body() dto: CreateNoticeDto, @Request() req: AuthenticatedRequest) {
     return this.noticesService.create(dto, req.user.id);
   }
 

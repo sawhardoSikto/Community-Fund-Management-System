@@ -1,4 +1,11 @@
-import { IsInt, IsPositive, IsString, IsNotEmpty, Min, Max } from 'class-validator';
+import {
+  IsInt,
+  IsPositive,
+  IsString,
+  IsNotEmpty,
+  Min,
+  Max,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class CreateSalaryDto {

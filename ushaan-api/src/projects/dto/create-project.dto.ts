@@ -1,4 +1,9 @@
-import { IsString, IsNotEmpty, IsOptional, IsDateString } from 'class-validator';
+import {
+  IsString,
+  IsNotEmpty,
+  IsOptional,
+  IsDateString,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 import { IsNumber, Min } from 'class-validator';
 
@@ -14,7 +19,7 @@ export class CreateProjectDto {
   @IsDateString()
   @IsOptional()
   startDate?: string;
- @IsNumber()
+  @IsNumber()
   @Min(0)
   @IsOptional()
   @Type(() => Number)

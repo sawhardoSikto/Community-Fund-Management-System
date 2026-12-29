@@ -1,4 +1,13 @@
-import { Controller, Get, Post, Body, Request, UseGuards, Delete } from '@nestjs/common';
+import type { AuthenticatedRequest } from '../auth/authenticated-request';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Request,
+  UseGuards,
+  Delete,
+} from '@nestjs/common';
 import { SettingsService } from './settings.service';
 import { OpeningBalanceDto } from './dto/opening-balance.dto';
 import { Roles } from '../auth/roles.decorator';
@@ -16,7 +25,10 @@ export class SettingsController {
 
   @Post('opening-balance')
   @Roles('admin', 'accountant')
-  setOpeningBalance(@Body() dto: OpeningBalanceDto, @Request() req) {
+  setOpeningBalance(
+    @Body() dto: OpeningBalanceDto,
+    @Request() req: AuthenticatedRequest,
+  ) {
     return this.settingsService.setOpeningBalance(dto, req.user.id);
   }
   @Delete('reset')

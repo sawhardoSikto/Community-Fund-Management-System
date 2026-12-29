@@ -26,17 +26,7 @@ export class NoticesService {
       relations: { author: true },
       order: { createdAt: 'DESC' },
     });
-    
-    // Remove password from author info for security
-    notices.forEach(n => {
-      if (n.author) {
-        const author = n.author as any;
-        delete author.password;
-        delete author.otp;
-        delete author.otpExpiry;
-      }
-    });
-    
+
     return { message: 'Notices fetched successfully', data: notices };
   }
 
@@ -47,12 +37,6 @@ export class NoticesService {
     });
     if (!notice) {
       throw new NotFoundException(`Notice with ID ${id} not found`);
-    }
-    if (notice.author) {
-      const author = notice.author as any;
-      delete author.password;
-      delete author.otp;
-      delete author.otpExpiry;
     }
     return { message: 'Notice fetched successfully', data: notice };
   }

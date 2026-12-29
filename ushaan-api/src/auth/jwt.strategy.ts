@@ -1,3 +1,4 @@
+import type { SessionUser } from './authenticated-request';
 import { Injectable } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
@@ -16,13 +17,13 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
   // token valid hole ei function call hobe, payload parameter e token er data thakbe
   // ja return korbe seta request.user e set hobe
- async validate(payload: any) {
-  //console.log('JWT Payload:', payload);
-  return { 
-    id: payload.id,       
-    email: payload.email, 
-    role: payload.role ,
-    photoUrl: payload.photoUrl, // ← এখানে photoUrl যোগ করলাম
-  };
-}
+  validate(payload: SessionUser) {
+    //console.log('JWT Payload:', payload);
+    return {
+      id: payload.id,
+      email: payload.email,
+      role: payload.role,
+      photoUrl: payload.photoUrl, // ← এখানে photoUrl যোগ করলাম
+    };
+  }
 }

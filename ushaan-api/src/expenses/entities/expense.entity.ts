@@ -1,4 +1,12 @@
-import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, JoinColumn, CreateDateColumn } from 'typeorm';
+import {
+  Entity,
+  Index,
+  PrimaryGeneratedColumn,
+  Column,
+  ManyToOne,
+  JoinColumn,
+  CreateDateColumn,
+} from 'typeorm';
 import { User } from '../../users/entities/user.entity';
 
 export enum ExpenseCategory {
@@ -10,6 +18,7 @@ export enum ExpenseCategory {
 }
 
 @Entity()
+@Index(['capturedInYear', 'capturedInMonth'])
 export class Expense {
   @PrimaryGeneratedColumn()
   id: number;

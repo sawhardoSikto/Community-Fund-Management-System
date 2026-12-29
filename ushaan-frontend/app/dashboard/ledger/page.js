@@ -17,27 +17,21 @@ export default function LedgerPage() {
     return new Date().toISOString().split("T")[0];
   });
 
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
 
+  const [range, setRange] = useState({ startDate, endDate });
   useEffect(() => {
-    fetchLedger();
-  }, []);
-
-  const fetchLedger = async () => {
-    if (!startDate || !endDate) return;
-    setLoading(true);
-    setError("");
-    try {
-      const res = await api.get(`/reports/ledger?startDate=${startDate}&endDate=${endDate}`);
-      setData(res.data);
-    } catch (err) {
-      setError(err.response?.data?.message || "রিপোর্ট ফেচ করতে সমস্যা হয়েছে");
-    } finally {
-      setLoading(false);
-    }
-  };
+    const controller = new AbortController();
+    api.get('/reports/ledger', { params: range, signal: controller.signal })
+      .then(res => setData(res.data))
+      .catch(err => {
+        if (!controller.signal.aborted) setError(err.response?.data?.message || "রিপোর্ট লোড করা যায়নি।");
+      })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [range]);
 
   const handlePrint = () => {
     window.print();
@@ -52,7 +46,7 @@ export default function LedgerPage() {
   return (
     <div className="min-h-screen bg-white print:bg-white text-slate-900 font-sans">
       {/* Header section (hidden in print) */}
-      <div className="print:hidden border-b border-slate-200 bg-slate-50 px-6 py-4 flex items-center justify-between">
+      <div className="print:hidden border-b border-slate-200 bg-slate-50 px-4 sm:px-6 py-4 flex flex-wrap items-center gap-3 justify-between">
         <div className="flex items-center gap-4">
           <button onClick={() => router.back()} className="text-slate-500 hover:text-slate-800 transition-colors flex items-center gap-2 text-sm font-bold">
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -60,7 +54,7 @@ export default function LedgerPage() {
             </svg>
             পেছনে
           </button>
-          <h1 className="text-xl font-bold text-emerald-700">তারিখ অনুযায়ী মাসিক আয় ব্যয়</h1>
+          <h1 className="text-lg font-bold text-pine">তারিখ অনুযায়ী মাসিক আয় ব্যয়</h1>
         </div>
         <div className="flex items-center gap-3">
           <button onClick={handlePrint} className="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg text-sm font-bold shadow-sm hover:bg-slate-50 flex items-center gap-2">
@@ -76,25 +70,25 @@ export default function LedgerPage() {
       <div className="print:hidden max-w-5xl mx-auto px-4 mt-8 mb-6">
         <div className="bg-white border border-slate-200 shadow-sm rounded-xl p-5 flex flex-wrap gap-6 items-end">
           <div className="flex-1 min-w-[200px]">
-            <label className="block text-xs font-semibold text-slate-500 mb-1.5">From Date</label>
+            <label className="block text-xs font-semibold text-slate-500 mb-1.5">শুরুর তারিখ</label>
             <input
               type="date"
-              value={startDate}
+              aria-label="শুরুর তারিখ" value={startDate}
               onChange={e => setStartDate(e.target.value)}
               className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-emerald-500 transition-colors"
             />
           </div>
           <div className="flex-1 min-w-[200px]">
-            <label className="block text-xs font-semibold text-slate-500 mb-1.5">To Date</label>
+            <label className="block text-xs font-semibold text-slate-500 mb-1.5">শেষ তারিখ</label>
             <input
               type="date"
-              value={endDate}
+              aria-label="শেষ তারিখ" value={endDate}
               onChange={e => setEndDate(e.target.value)}
               className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-emerald-500 transition-colors"
             />
           </div>
           <button 
-            onClick={fetchLedger}
+            onClick={() => { if (startDate && endDate) { setLoading(true); setError(""); setRange({ startDate, endDate }); } }}
             className="px-6 py-2 bg-emerald-600 text-white rounded-lg text-sm font-bold shadow-sm hover:bg-emerald-700 transition-colors"
           >
             রিপোর্ট দেখুন
@@ -103,7 +97,7 @@ export default function LedgerPage() {
       </div>
 
       {error && <div className="print:hidden max-w-5xl mx-auto px-4 text-red-500 text-sm font-bold">{error}</div>}
-      
+
       {loading && !data && (
         <div className="print:hidden flex justify-center py-10">
           <span className="loading loading-spinner text-emerald-500 loading-lg"></span>
@@ -123,7 +117,7 @@ export default function LedgerPage() {
             {/* Left Column: Cash-in Flow */}
             <div className="flex flex-col">
               <h2 className="text-center font-bold text-slate-800 mb-2 sm:mb-3 border-b-2 border-slate-800 pb-1 sm:pb-2 text-xs sm:text-base print:text-base">Cash-in Flow (Income)</h2>
-              
+
               <table className="w-full text-[10px] sm:text-xs md:text-sm border-collapse print:text-sm">
                 <thead>
                   <tr className="bg-slate-200">
@@ -182,7 +176,7 @@ export default function LedgerPage() {
             {/* Right Column: Cash-out Flow */}
             <div className="flex flex-col">
               <h2 className="text-center font-bold text-slate-800 mb-2 sm:mb-3 border-b-2 border-slate-800 pb-1 sm:pb-2 text-xs sm:text-base print:text-base">Cash-out Flow (Expenses)</h2>
-              
+
               <table className="w-full text-[10px] sm:text-xs md:text-sm border-collapse print:text-sm">
                 <thead>
                   <tr className="bg-slate-200">
@@ -244,7 +238,7 @@ export default function LedgerPage() {
             <div className="border-t border-slate-400 pt-2 text-center w-40">Secretary</div>
             <div className="border-t border-slate-400 pt-2 text-center w-40">President</div>
           </div>
-          
+
           <div className="mt-8 text-right text-[10px] text-slate-400 print:block hidden">
             Powered by Ushaan Community Fund System
           </div>

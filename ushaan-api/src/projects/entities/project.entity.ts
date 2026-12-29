@@ -1,4 +1,10 @@
-import { Entity, PrimaryGeneratedColumn, Column, OneToMany, CreateDateColumn } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  OneToMany,
+  CreateDateColumn,
+} from 'typeorm';
 import { ProjectTransaction } from './project-transaction.entity';
 
 export enum ProjectStatus {
@@ -39,6 +45,6 @@ export class Project {
   @CreateDateColumn()
   createdAt: Date;
 
-  @OneToMany(() => ProjectTransaction, tx => tx.project)
+  @OneToMany(() => ProjectTransaction, (tx) => tx.project)
   transactions: ProjectTransaction[];
 }

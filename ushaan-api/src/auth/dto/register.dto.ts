@@ -1,4 +1,11 @@
-import { IsString, IsEmail, IsNotEmpty, MinLength, IsOptional, IsIn, IsInt } from 'class-validator';
+import {
+  IsString,
+  IsEmail,
+  IsNotEmpty,
+  MinLength,
+  IsOptional,
+  IsInt,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class RegisterDto {
@@ -25,6 +32,4 @@ export class RegisterDto {
   @IsOptional()
   @Type(() => Number)
   monthlyAmount?: number; // 200 বা 400, default 200
-
-
 }

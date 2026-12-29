@@ -11,10 +11,16 @@ import { SettingsModule } from '../settings/settings.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Payment, Fine, Expense, ProjectTransaction, Salary]),
+    TypeOrmModule.forFeature([
+      Payment,
+      Fine,
+      Expense,
+      ProjectTransaction,
+      Salary,
+    ]),
     SettingsModule,
   ],
   providers: [ReportsService],
-  controllers: [ReportsController]
+  controllers: [ReportsController],
 })
 export class ReportsModule {}

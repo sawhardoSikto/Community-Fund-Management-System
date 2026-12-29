@@ -1,9 +1,16 @@
-import { Injectable, NotFoundException, BadRequestException, OnModuleInit, Inject, forwardRef } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  OnModuleInit,
+  Inject,
+  forwardRef,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Salary } from './entities/salary.entity';
 import { CreateSalaryDto } from './dto/create-salary.dto';
-import { MonthlySheet, SheetStatus } from 'src/sheets/entities/monthly-sheet.entity';
+import { MonthlySheet } from 'src/sheets/entities/monthly-sheet.entity';
 import { SheetsService } from '../sheets/sheets.service';
 
 @Injectable()
@@ -20,14 +27,17 @@ export class SalariesService implements OnModuleInit {
   async onModuleInit() {
     try {
       await this.salaryRepo.query(
-        `UPDATE salary SET "capturedInMonth" = month, "capturedInYear" = year WHERE "capturedInMonth" IS NULL`
+        `UPDATE salary SET "capturedInMonth" = month, "capturedInYear" = year WHERE "capturedInMonth" IS NULL`,
       );
     } catch (err) {
-      console.error('Failed to migrate existing salaries capturedInMonth/capturedInYear', err);
+      console.error(
+        'Failed to migrate existing salaries capturedInMonth/capturedInYear',
+        err,
+      );
     }
   }
 
-  async getCaptureMonthAndYear(targetMonth: number, targetYear: number): Promise<{ month: number; year: number }> {
+  getCaptureMonthAndYear() {
     const now = new Date();
     return { month: now.getMonth() + 1, year: now.getFullYear() };
   }
@@ -38,11 +48,12 @@ export class SalariesService implements OnModuleInit {
     const existing = await this.salaryRepo.findOne({
       where: { userId: dto.userId, month: dto.month, year: dto.year },
     });
-    if (existing) throw new BadRequestException(
-      `Salary for this user already added for ${dto.month}/${dto.year}`
-    );
+    if (existing)
+      throw new BadRequestException(
+        `Salary for this user already added for ${dto.month}/${dto.year}`,
+      );
 
-    const capture = await this.getCaptureMonthAndYear(dto.month, dto.year);
+    const capture = this.getCaptureMonthAndYear();
 
     const salary = this.salaryRepo.create({
       ...dto,
@@ -53,7 +64,10 @@ export class SalariesService implements OnModuleInit {
 
     // ✅ ডাইনামিক শিট রিক্যালকুলেট
     if (salary.capturedInMonth && salary.capturedInYear) {
-      await this.sheetsService.recalculateSheetCascade(salary.capturedInMonth, salary.capturedInYear);
+      await this.sheetsService.recalculateSheetCascade(
+        salary.capturedInMonth,
+        salary.capturedInYear,
+      );
     }
 
     return { message: 'Salary added', data: salary };
@@ -67,7 +81,12 @@ export class SalariesService implements OnModuleInit {
       order: { createdAt: 'ASC' },
     });
     const total = salaries.reduce((sum, s) => sum + Number(s.amount), 0);
-    return { message: 'Salaries fetched', count: salaries.length, total, data: salaries };
+    return {
+      message: 'Salaries fetched',
+      count: salaries.length,
+      total,
+      data: salaries,
+    };
   }
 
   // সব salary দেখো
@@ -76,7 +95,11 @@ export class SalariesService implements OnModuleInit {
       relations: { user: true },
       order: { year: 'DESC', month: 'DESC' },
     });
-    return { message: 'All salaries fetched', count: salaries.length, data: salaries };
+    return {
+      message: 'All salaries fetched',
+      count: salaries.length,
+      data: salaries,
+    };
   }
 
   // Salary delete করো
@@ -85,8 +108,15 @@ export class SalariesService implements OnModuleInit {
     if (!salary) throw new NotFoundException('Salary not found');
 
     if (salary.capturedInMonth && salary.capturedInYear) {
-      if (this.sheetsService.isMonthLocked(salary.capturedInMonth, salary.capturedInYear)) {
-        throw new BadRequestException('Cannot delete a salary from a locked month.');
+      if (
+        this.sheetsService.isMonthLocked(
+          salary.capturedInMonth,
+          salary.capturedInYear,
+        )
+      ) {
+        throw new BadRequestException(
+          'Cannot delete a salary from a locked month.',
+        );
       }
     }
 
@@ -94,7 +124,10 @@ export class SalariesService implements OnModuleInit {
 
     // ✅ ডাইনামিক শিট রিক্যালকুলেট
     if (salary.capturedInMonth && salary.capturedInYear) {
-      await this.sheetsService.recalculateSheetCascade(salary.capturedInMonth, salary.capturedInYear);
+      await this.sheetsService.recalculateSheetCascade(
+        salary.capturedInMonth,
+        salary.capturedInYear,
+      );
     }
 
     return { message: 'Salary deleted', id };
@@ -109,48 +142,46 @@ export class SalariesService implements OnModuleInit {
   }
 
   // Default salary বানাও (admin, secretary, accountant)
-  async createDefaultSalaries(month: number, year: number, users: any[]) {
+  async createDefaultSalaries(
+    month: number,
+    year: number,
+    users: { id: number; role: string }[],
+  ) {
     const defaultAmounts: Record<string, number> = {
       admin: 30,
       general_secretary: 20,
       accountant: 50,
     };
 
+    const existing = await this.salaryRepo.find({
+      where: { month, year },
+      select: { userId: true },
+    });
+    const paid = new Set(existing.map((row) => row.userId));
+    const capture = this.getCaptureMonthAndYear();
     const created: Salary[] = [];
     for (const user of users) {
-      if (defaultAmounts[user.role]) {
-        const existing = await this.salaryRepo.findOne({
-          where: { userId: user.id, month, year },
-        });
-        if (!existing) {
-          const capture = await this.getCaptureMonthAndYear(month, year);
-          const salary = this.salaryRepo.create({
-            userId: user.id,
-            month,
-            year,
-            amount: defaultAmounts[user.role],
-            role: user.role,
-            capturedInMonth: capture.month,
-            capturedInYear: capture.year,
-          });
-          await this.salaryRepo.save(salary);
-          created.push(salary);
-        }
-      }
+      if (paid.has(user.id) || !defaultAmounts[user.role]) continue;
+      paid.add(user.id);
+      created.push(
+        this.salaryRepo.create({
+          userId: user.id,
+          month,
+          year,
+          role: user.role,
+          amount: defaultAmounts[user.role],
+          capturedInMonth: capture.month,
+          capturedInYear: capture.year,
+        }),
+      );
     }
-
-    // ✅ ডাইনামিক শিট রিক্যালকুলেট (সব ইউনিক মাসের জন্য)
-    const uniquePeriods = Array.from(new Set(created.map(s => `${s.capturedInMonth}-${s.capturedInYear}`)))
-      .map(p => {
-        const [m, y] = p.split('-').map(Number);
-        return { month: m, year: y };
-      })
-      .filter(p => !isNaN(p.month) && !isNaN(p.year));
-
-    for (const period of uniquePeriods) {
-      await this.sheetsService.recalculateSheetCascade(period.month, period.year);
+    if (created.length) {
+      await this.salaryRepo.save(created);
+      await this.sheetsService.recalculateSheetCascade(
+        capture.month,
+        capture.year,
+      );
     }
-
     return created;
   }
   async resetAll() {

@@ -1,11 +1,21 @@
-import { Controller, Get, Post, Patch, Delete, Body, Param, ParseIntPipe, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Query,
+  Get,
+  Post,
+  Patch,
+  Delete,
+  Body,
+  Param,
+  ParseIntPipe,
+  UseGuards,
+} from '@nestjs/common';
 import { ProjectsService } from './projects.service';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
 import { CreateTransactionDto } from './dto/create-transaction.dto';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
-import { IsPublic } from '../auth/public.decorator';
 
 @Controller('projects')
 @UseGuards(RolesGuard)
@@ -14,8 +24,10 @@ export class ProjectsController {
 
   // ✅ সবাই দেখতে পারবে
   @Get()
-  findAll() {
-    return this.projectsService.findAll();
+  findAll(@Query('view') view?: string) {
+    return view === 'summary'
+      ? this.projectsService.findSummaries()
+      : this.projectsService.findAll();
   }
 
   // ✅ সবাই দেখতে পারবে

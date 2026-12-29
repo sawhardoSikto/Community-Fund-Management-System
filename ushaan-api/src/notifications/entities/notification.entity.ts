@@ -1,4 +1,5 @@
 import {
+  Index,
   Entity,
   PrimaryGeneratedColumn,
   Column,
@@ -6,6 +7,7 @@ import {
 } from 'typeorm';
 
 @Entity()
+@Index(['userId', 'createdAt'])
 export class Notification {
   @PrimaryGeneratedColumn()
   id: number;

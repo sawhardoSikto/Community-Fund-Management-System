@@ -19,3 +19,8 @@ export const ROLE_LABELS = {
 };
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL;
+export function dashboardPath(role) {
+  if (role === 'general_secretary') return '/dashboard/secretary';
+  if (role === 'admin' || role === 'accountant') return '/dashboard/' + role;
+  return '/dashboard/member';
+}

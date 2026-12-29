@@ -14,12 +14,17 @@ import { Fine } from '../fines/entities/fine.entity';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Payment, MemberOpeningBalance, MonthlySheet, Fine]), 
-    UsersModule, 
+    TypeOrmModule.forFeature([
+      Payment,
+      MemberOpeningBalance,
+      MonthlySheet,
+      Fine,
+    ]),
+    UsersModule,
     NotificationsModule,
     forwardRef(() => SheetsModule),
     SettingsModule,
-  ], 
+  ],
   controllers: [PaymentsController],
   providers: [PaymentsService, PaymentReminderService],
   exports: [PaymentsService], // ✅ export আছে
