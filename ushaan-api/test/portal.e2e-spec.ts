@@ -148,16 +148,33 @@ integration('portal on isolated PostgreSQL', () => {
   it('preserves dues, pending payments, fines, approval and reversal across listings and sheets', async () => {
     const get = (path: string) =>
       request(server).get(path).set('Authorization', member).expect(200);
-    const fine = await request(server)
-      .post('/fines')
-      .set('Authorization', admin)
-      .send({ userId, amount: 25, reason: 'test' })
-      .expect(201);
+    const addFine = async (amount: number) => {
+      const fine = await request(server)
+        .post('/fines')
+        .set('Authorization', admin)
+        .send({ userId, amount, reason: 'test' })
+        .expect(201);
+      return (fine.body as { id: number }).id;
+    };
+    const includedFine = await addFine(25);
+    const outstandingFine = await addFine(12.58);
+    const dues = await get('/users?view=dues');
+    expect(dues.body).toContainEqual({
+      id: userId,
+      name: 'member',
+      isApproved: true,
+      monthlyDueAmount: 200,
+      fineDueAmount: 37.58,
+      dueAmount: 237.58,
+    });
+    expect(dues.body).toContainEqual(
+      expect.objectContaining({ id: staff, fineDueAmount: 0, dueAmount: 200 }),
+    );
     const body = {
       ...period,
       paymentMethod: 'bkash',
       transactionNumber: 'test',
-      fineIds: [(fine.body as { id: number }).id],
+      fineIds: [includedFine],
     };
     const initial = await get('/payments/my/next-unpaid');
     expect(initial.body).toEqual(period);
@@ -188,7 +205,22 @@ integration('portal on isolated PostgreSQL', () => {
     expect((await get('/payments/my/total-paid')).body).toMatchObject({
       grandTotal: 225,
     });
+    expect((await get('/users?view=dues')).body).toContainEqual(
+      expect.objectContaining({
+        id: userId,
+        monthlyDueAmount: 0,
+        fineDueAmount: 12.58,
+        dueAmount: 12.58,
+      }),
+    );
+    await request(server)
+      .delete('/fines/' + outstandingFine)
+      .set('Authorization', admin)
+      .expect(200);
     expect((await get('/fines/my/pending')).body).toHaveLength(0);
+    expect((await get('/users?view=dues')).body).not.toContainEqual(
+      expect.objectContaining({ id: userId }),
+    );
     const sheet = await get(
       `/sheets/by-month?month=${period.month}&year=${period.year}`,
     );
@@ -209,6 +241,9 @@ integration('portal on isolated PostgreSQL', () => {
     });
     await change('rejected');
     expect((await get('/payments/my/dues')).body).toMatchObject({ count: 1 });
+    expect((await get('/users')).body).toContainEqual(
+      expect.objectContaining({ id: userId, dueAmount: 225 }),
+    );
   });
 
   it('tracks outstanding capital on active and completed projects and preserves the full project route', async () => {

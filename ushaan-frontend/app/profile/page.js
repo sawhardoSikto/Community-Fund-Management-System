@@ -5,7 +5,7 @@ import Image from 'next/image';
 import PageLoading, { LoadError } from '@/components/PageLoading';
 import { usePortalPage } from '@/lib/session';
 import api from '@/lib/api';
-import { ROLES, ROLE_LABELS } from '@/lib/constants';
+import { MONTH_NAMES, ROLES, ROLE_LABELS } from '@/lib/constants';
 import UserAvatar from '@/components/UserAvatar';
 
 export default function ProfilePage() {
@@ -20,6 +20,7 @@ export default function ProfilePage() {
   const [toast, setToast] = useState({ show: false, msg: '', success: true });
   const [totalPaid, setTotalPaid] = useState(null);
   const [myDues, setMyDues] = useState([]);
+  const [pendingFines, setPendingFines] = useState([]);
 
   const showToast = (msg, success = true) => {
     setToast({ show: true, msg, success });
@@ -33,13 +34,14 @@ export default function ProfilePage() {
     setLoading(true);
     setLoadError(false);
     try {
-      const [profileRes, totalPaidRes, duesRes, overallRes, usersRes] = await Promise.all([
+      const [profileRes, totalPaidRes, duesRes, overallRes, usersRes, finesRes] = await Promise.all([
         api.get('/auth/me'),
         ...(user.role === ROLES.SUPER_ADMIN ? [] : [
           api.get('/payments/my/total-paid'),
           api.get('/payments/my/dues'),
           api.get('/sheets/overall-status'),
           api.get('/users?view=shares'),
+          api.get('/fines/my/pending'),
         ]),
       ]);
       const profileData = profileRes.data.data;
@@ -47,6 +49,7 @@ export default function ProfilePage() {
       setForm({ name: profileData.name, phone: profileData.phone || '', nid: profileData.nid || '' });
       setTotalPaid(totalPaidRes?.data ?? null);
       setMyDues(duesRes?.data.data || []);
+      setPendingFines(finesRes?.data ?? []);
       setOverallStatus(overallRes?.data.data ?? null);
       setAllUsers(usersRes?.data || []);
     } catch (err) { setLoadError(true); console.error(err); }
@@ -103,6 +106,10 @@ export default function ProfilePage() {
 
   if (loadError) return <LoadError retry={fetchAll} />;
   if (loading || !user) return <PageLoading />;
+
+  const monthlyDue = myDues.reduce((sum, due) => sum + Number(due.amount), 0);
+  const fineDue = pendingFines.reduce((sum, fine) => sum + Number(fine.amount), 0);
+  const totalDue = monthlyDue + fineDue;
 
   // ✅ Share & Entitlement calculations (Fixed at 200 = 1x, 400 = 2x)
   const BASE_SHARE_AMOUNT = 200;
@@ -348,22 +355,33 @@ export default function ProfilePage() {
         )}
 
         {/* Dues */}
-        {myDues.length > 0 && (
+        {totalDue > 0 && (
           <div className="panel p-6 sm:p-8 relative overflow-hidden">
 
             <div className="relative z-10">
               <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-blush border border-rose-300/50 text-danger text-xs font-bold mb-6">
                 <span className="w-2 h-2 rounded-full bg-rose-500" />
-                বকেয়া তালিকা ({myDues.length} মাস)
+                বকেয়া তালিকা
+                {myDues.length > 0 && <span>· {myDues.length.toLocaleString('bn-BD')} মাসের চাঁদা</span>}
               </div>
 
               <div className="space-y-3 max-h-64 overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-rose-900/50 scrollbar-track-transparent">
-                {myDues.map((due, i) => (
-                  <div key={i} className="flex items-center justify-between px-5 py-4 bg-blush border border-rose-300/30 rounded-2xl hover:bg-red-50 transition-colors">
-                    <span className="text-sm font-medium text-ink">{['January','February','March','April','May','June','July','August','September','October','November','December'][due.month - 1]} {due.year}</span>
-                    <span className="text-lg font-bold text-danger">{due.amount} ৳</span>
+                {fineDue > 0 && (
+                  <div className="flex items-center justify-between gap-3 px-5 py-4 bg-blush border border-rose-300/30 rounded-2xl">
+                    <span className="text-sm font-medium text-ink">জরিমানা ({pendingFines.length.toLocaleString('bn-BD')}টি)</span>
+                    <span className="text-lg font-bold text-danger">৳ {fineDue.toLocaleString('bn-BD')}</span>
+                  </div>
+                )}
+                {myDues.map(due => (
+                  <div key={`${due.year}-${due.month}`} className="flex items-center justify-between gap-3 px-5 py-4 bg-blush border border-rose-300/30 rounded-2xl hover:bg-red-50 transition-colors">
+                    <span className="text-sm font-medium text-ink">{MONTH_NAMES[due.month - 1]} {due.year}</span>
+                    <span className="text-lg font-bold text-danger">৳ {Number(due.amount).toLocaleString('bn-BD')}</span>
                   </div>
                 ))}
+              </div>
+              <div className="mt-4 flex justify-between gap-3 border-t border-line pt-4 font-bold">
+                <span>মোট বকেয়া</span>
+                <span className="text-danger">৳ {totalDue.toLocaleString('bn-BD')}</span>
               </div>
             </div>
           </div>
