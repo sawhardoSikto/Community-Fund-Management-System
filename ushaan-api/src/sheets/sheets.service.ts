@@ -482,12 +482,6 @@ export class SheetsService implements OnModuleInit {
         }
       }
 
-      const pendingFines = history.fines.get(member.id) ?? [];
-      const pendingFinesSum = pendingFines.reduce(
-        (sum, f) => sum + Number(f.amount),
-        0,
-      );
-
       // Construct displayAmount
       let displayAmount = '';
       if (paidCurrent) {
@@ -519,8 +513,9 @@ export class SheetsService implements OnModuleInit {
 
       if (fineIncomeInThisSheetForUser > 0) {
         displayAmount += ` (+ জরিমানা: ${fineIncomeInThisSheetForUser} ৳)`;
-      } else if (pendingFinesSum > 0) {
-        displayAmount += ` (+ বকেয়া জরিমানা: ${pendingFinesSum} ৳)`;
+      }
+      if (member.fineDueAmount > 0) {
+        displayAmount += ` (+ বকেয়া জরিমানা: ${member.fineDueAmount} ৳)`;
       }
 
       return {
@@ -528,6 +523,7 @@ export class SheetsService implements OnModuleInit {
         name: member.name,
         role: member.role,
         monthlyAmount: member.monthlyAmount,
+        fineDueAmount: member.fineDueAmount,
         status: paid ? 'paid' : 'due',
         payment: currentPayment || null,
         dueMonths: unpaidDues,

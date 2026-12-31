@@ -171,7 +171,7 @@ export class PaymentsService implements OnModuleInit {
   }
 
   async getSheetPaymentData() {
-    const [payments, openings, fines, settings] = await Promise.all([
+    const [payments, openings, settings] = await Promise.all([
       this.paymentRepo.find({
         where: { status: PaymentStatus.APPROVED },
         order: { year: 'ASC', month: 'ASC' },
@@ -179,16 +179,11 @@ export class PaymentsService implements OnModuleInit {
       this.openingBalanceRepo.find({
         select: { userId: true, upToMonth: true, upToYear: true },
       }),
-      this.fineRepo.find({
-        where: { status: FineStatus.PENDING },
-        select: { userId: true, amount: true },
-      }),
       this.settingsService.getSettings(),
     ]);
     return {
       payments: byMember(payments),
       openings: byMember(openings),
-      fines: byMember(fines),
       settings,
     };
   }

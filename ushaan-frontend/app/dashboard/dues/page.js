@@ -9,11 +9,41 @@ import PageLoading, { LoadError } from '@/components/PageLoading';
 
 const amount = new Intl.NumberFormat('bn-BD', { maximumFractionDigits: 2 });
 
+function hasBreakdown(row) {
+  return row.monthlyDueAmount != null && row.fineDueAmount != null;
+}
+
 function Breakdown({ monthly, fines }) {
   return (
-    <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted">
+    <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-muted">
       <span>চাঁদা ৳ {amount.format(monthly)}</span>
-      <span>জরিমানা ৳ {amount.format(fines)}</span>
+      {fines > 0 && (
+        <span className="font-semibold text-danger">+ বকেয়া জরিমানা ৳ {amount.format(fines)}</span>
+      )}
+    </div>
+  );
+}
+
+function DuesSummary({ dues, retry }) {
+  if (!dues.every(hasBreakdown)) {
+    return (
+      <div className="bg-sand p-4 text-sm" role="alert">
+        <p>জরিমানার তথ্য অসম্পূর্ণ। নিচের অঙ্কে জরিমানা বাদ থাকতে পারে।</p>
+        <Link className="text-link mt-2" href="/dashboard/monthly-sheet">মাসিক শিট দেখুন</Link>
+        <button className="text-link ml-4" onClick={retry}>আবার চেষ্টা করুন</button>
+      </div>
+    );
+  }
+
+  const monthly = dues.reduce((sum, row) => sum + Number(row.monthlyDueAmount), 0);
+  const fines = dues.reduce((sum, row) => sum + Number(row.fineDueAmount), 0);
+  return (
+    <div className="flex items-center justify-between gap-3 bg-mist p-4">
+      <div>
+        <span className="font-semibold">মোট বকেয়া · {dues.length.toLocaleString('bn-BD')} জন</span>
+        {dues.length > 0 && <Breakdown monthly={monthly} fines={fines} />}
+      </div>
+      <strong className="text-danger shrink-0 text-lg">৳ {amount.format(monthly + fines)}</strong>
     </div>
   );
 }
@@ -26,8 +56,6 @@ export default function DuesPage() {
 
   const dues = rows.filter(row => row.isApproved && row.dueAmount > 0)
     .sort((a, b) => b.dueAmount - a.dueAmount);
-  const monthly = dues.reduce((sum, row) => sum + Number(row.monthlyDueAmount ?? row.dueAmount), 0);
-  const fines = dues.reduce((sum, row) => sum + Number(row.fineDueAmount ?? 0), 0);
   return (
     <div className="portal">
       <div className="shell max-w-3xl py-8">
@@ -36,20 +64,14 @@ export default function DuesPage() {
         </Link>
         <h1>সদস্যদের বকেয়া তালিকা</h1>
         <section className="panel mt-5 overflow-hidden">
-          <div className="flex items-center justify-between gap-3 bg-mist p-4">
-            <div>
-              <span className="font-semibold">মোট বকেয়া · {dues.length.toLocaleString('bn-BD')} জন</span>
-              {dues.length > 0 && <Breakdown monthly={monthly} fines={fines} />}
-            </div>
-            <strong className="text-danger shrink-0 text-lg">৳ {amount.format(monthly + fines)}</strong>
-          </div>
+          <DuesSummary dues={dues} retry={retry} />
           {dues.length === 0 && <p className="py-10 text-muted text-center">কারও চাঁদা বা জরিমানা বকেয়া নেই।</p>}
           <ul className="divide-y divide-line">
             {dues.map(row => (
               <li key={row.id} className="flex justify-between items-center gap-3 px-4 py-3">
                 <div>
                   <span>{row.name}</span>
-                  <Breakdown monthly={row.monthlyDueAmount ?? row.dueAmount} fines={row.fineDueAmount ?? 0} />
+                  {hasBreakdown(row) && <Breakdown monthly={row.monthlyDueAmount} fines={row.fineDueAmount} />}
                 </div>
                 <strong className="text-danger shrink-0">৳ {amount.format(row.dueAmount)}</strong>
               </li>

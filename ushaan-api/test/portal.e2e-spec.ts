@@ -21,6 +21,7 @@ integration('portal on isolated PostgreSQL', () => {
   let userId: number;
   const now = new Date();
   const period = { month: now.getMonth() + 1, year: now.getFullYear() };
+  const sheetPath = `/sheets/by-month?month=${period.month}&year=${period.year}`;
   const credentials = (name: string) => ({
     email: name + '@example.com',
     password: 'test1234',
@@ -145,6 +146,54 @@ integration('portal on isolated PostgreSQL', () => {
     );
   });
 
+  async function sheetMember(id: number) {
+    const sheet = await request(server)
+      .get(sheetPath)
+      .set('Authorization', member)
+      .expect(200);
+    type Row = { id: number; fineDueAmount: number; displayAmount: string };
+    const { data } = sheet.body as { data: { memberPayments: Row[] } };
+    return data.memberPayments.find((row) => row.id === id);
+  }
+
+  it('includes the same outstanding fines as the sheet for an approved member without OTP verification', async () => {
+    const users = app.get(UsersService);
+    const legacy = await users.create({
+      name: 'Legacy member',
+      email: 'legacy@example.com',
+      password: 'unused',
+      isApproved: true,
+      isVerified: false,
+      monthlyAmount: 400,
+    });
+    try {
+      await request(server)
+        .post('/fines')
+        .set('Authorization', admin)
+        .send({ userId: legacy.id, amount: 30, reason: 'test' })
+        .expect(201);
+      const row = await sheetMember(legacy.id);
+      expect(row?.fineDueAmount).toBe(30);
+      expect(row?.displayAmount).toContain('বকেয়া জরিমানা: 30 ৳');
+      const dues = await request(server)
+        .get('/users?view=dues')
+        .set('Authorization', member)
+        .expect(200);
+      expect(dues.body).toContainEqual(
+        expect.objectContaining({
+          id: legacy.id,
+          monthlyDueAmount: 400,
+          fineDueAmount: 30,
+          dueAmount: 430,
+        }),
+      );
+    } finally {
+      await app
+        .get(DataSource)
+        .query('DELETE FROM "user" WHERE id = $1', [legacy.id]);
+    }
+  });
+
   it('preserves dues, pending payments, fines, approval and reversal across listings and sheets', async () => {
     const get = (path: string) =>
       request(server).get(path).set('Authorization', member).expect(200);
@@ -213,6 +262,10 @@ integration('portal on isolated PostgreSQL', () => {
         dueAmount: 12.58,
       }),
     );
+    const row = await sheetMember(userId);
+    expect(row?.fineDueAmount).toBe(12.58);
+    expect(row?.displayAmount).toContain('জরিমানা: 25 ৳');
+    expect(row?.displayAmount).toContain('বকেয়া জরিমানা: 12.58 ৳');
     await request(server)
       .delete('/fines/' + outstandingFine)
       .set('Authorization', admin)
@@ -221,9 +274,7 @@ integration('portal on isolated PostgreSQL', () => {
     expect((await get('/users?view=dues')).body).not.toContainEqual(
       expect.objectContaining({ id: userId }),
     );
-    const sheet = await get(
-      `/sheets/by-month?month=${period.month}&year=${period.year}`,
-    );
+    const sheet = await get(sheetPath);
     expect(sheet.body).toMatchObject({
       data: {
         totalMemberIncome: '200.00',

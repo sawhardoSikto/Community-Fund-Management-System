@@ -72,17 +72,7 @@ export class UsersService {
   }
 
   findSheetMembers() {
-    return this.userRepo.find({
-      where: { isApproved: true, role: In(FUND_ROLES) },
-      select: {
-        id: true,
-        name: true,
-        role: true,
-        monthlyAmount: true,
-        createdAt: true,
-      },
-      order: { createdAt: 'DESC' },
-    });
+    return this.membersWithPendingFines('approved');
   }
 
   findDirectory(view: 'directory' | 'shares') {
@@ -106,23 +96,33 @@ export class UsersService {
     });
   }
 
-  private membersWithPendingFines(includeAccess: boolean) {
+  private async membersWithPendingFines(
+    scope: 'approved' | 'all',
+    includeAccess = false,
+  ) {
     const query = this.userRepo
       .createQueryBuilder('member')
       .select([
         'member.id',
         'member.name',
-        'member.email',
-        'member.phone',
         'member.role',
         'member.monthlyAmount',
-        'member.photoUrl',
-        'member.isVerified',
         'member.isApproved',
         'member.createdAt',
+      ])
+      .where('member.role IN (:...roles)', { roles: FUND_ROLES });
+    if (scope === 'approved') {
+      query.andWhere('member.isApproved = true');
+    } else {
+      query.addSelect([
+        'member.email',
+        'member.phone',
+        'member.photoUrl',
+        'member.isVerified',
       ]);
-    if (includeAccess) query.addSelect('member.isSuspended');
-    return query
+      if (includeAccess) query.addSelect('member.isSuspended');
+    }
+    const { entities, raw } = await query
       .leftJoin(
         Fine,
         'fine',
@@ -132,15 +132,22 @@ export class UsersService {
         },
       )
       .addSelect('COALESCE(SUM(fine.amount), 0)', 'fineDueAmount')
-      .where('member.role IN (:...roles)', { roles: FUND_ROLES })
       .groupBy('member.id')
       .orderBy('member.createdAt', 'DESC')
       .getRawAndEntities<{ fineDueAmount: string }>();
+    // GROUP BY member.id gives one aggregate row per member.
+    return entities.map((member, index) => ({
+      ...member,
+      fineDueAmount: Number(raw[index].fineDueAmount),
+    }));
   }
 
   async findAll(duesOnly = false, includeAccess = false) {
     const [members, payments, openings, settings] = await Promise.all([
-      this.membersWithPendingFines(includeAccess),
+      this.membersWithPendingFines(
+        duesOnly ? 'approved' : 'all',
+        includeAccess,
+      ),
       this.paymentRepo.find({
         where: { status: In([PaymentStatus.APPROVED, PaymentStatus.PENDING]) },
         select: {
@@ -162,8 +169,8 @@ export class UsersService {
     const now = new Date();
     const end = periodKey(now.getMonth() + 1, now.getFullYear());
 
-    const results = members.entities.map((user, index) => {
-      if (!user.isApproved || !user.isVerified)
+    const results = members.map((user) => {
+      if (!user.isApproved)
         return { ...user, monthlyDueAmount: 0, fineDueAmount: 0, dueAmount: 0 };
       const start = dueStart(
         user.createdAt,
@@ -176,13 +183,10 @@ export class UsersService {
         if (!covered.has(key)) unpaid++;
       }
       const monthlyDueAmount = unpaid * Number(user.monthlyAmount || 0);
-      // GROUP BY member.id gives one aggregate row per member.
-      const fineDueAmount = Number(members.raw[index].fineDueAmount);
       return {
         ...user,
         monthlyDueAmount,
-        fineDueAmount,
-        dueAmount: Number((monthlyDueAmount + fineDueAmount).toFixed(2)),
+        dueAmount: Number((monthlyDueAmount + user.fineDueAmount).toFixed(2)),
       };
     });
     if (!duesOnly) return results;
