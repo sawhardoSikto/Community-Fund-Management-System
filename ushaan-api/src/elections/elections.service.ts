@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  OnModuleInit,
 } from '@nestjs/common';
 import { DataSource, EntityManager, In } from 'typeorm';
 import type { SessionUser } from '../auth/authenticated-request';
@@ -12,6 +13,9 @@ import { FUND_ROLES, SUPER_ADMIN, User } from '../users/entities/user.entity';
 import type { ElectionDto, OpenElectionDto, VoteDto } from './dto/election.dto';
 import { Election, ElectionVoter } from './entities/election.entity';
 import type { Candidate, Position } from './entities/election.entity';
+
+const openingMessageSuffix =
+  '” নির্বাচন শুরু হয়েছে। ভোট দিতে নির্বাচন মেনুতে যান।';
 
 function phase(election: Election, now: Date) {
   if (!election.openedAt) return 'draft';
@@ -64,8 +68,34 @@ function ballot(
 }
 
 @Injectable()
-export class ElectionsService {
+export class ElectionsService implements OnModuleInit {
   constructor(private readonly db: DataSource) {}
+
+  async onModuleInit() {
+    // Old alerts used the transaction start time. openedAt was recorded
+    // slightly later, truncated to milliseconds. Use disjoint time windows
+    // for repeated titles and skip ambiguous copies for the same voter.
+    await this.db.query(
+      `WITH openings AS (
+         SELECT id, '“' || title || $1 AS message, "openedAt",
+           lag("openedAt") OVER (PARTITION BY title ORDER BY "openedAt", id) AS previous
+         FROM election WHERE "openedAt" IS NOT NULL
+       ), matches AS (
+         SELECT o.id, min(n.id) AS alert
+         FROM openings o
+         JOIN notification n ON n.message = o.message
+         JOIN election_voter v ON v."electionId" = o.id AND v."userId" = n."userId"
+         WHERE n."electionId" IS NULL
+           AND n."createdAt" >= greatest(o.previous + interval '1 millisecond',
+                                         o."openedAt" - interval '1 minute')
+           AND n."createdAt" < o."openedAt" + interval '1 millisecond'
+         GROUP BY o.id, n."userId" HAVING count(*) = 1
+       )
+       UPDATE notification n SET "electionId" = m.id
+       FROM matches m WHERE n.id = m.alert AND n."electionId" IS NULL`,
+      [openingMessageSuffix],
+    );
+  }
 
   candidates(manager = this.db.manager) {
     return manager.find(User, {
@@ -73,6 +103,32 @@ export class ElectionsService {
       select: { id: true, name: true, photoUrl: true, role: true },
       order: { name: 'ASC', id: 'ASC' },
     });
+  }
+
+  // Dashboard polling needs only current elections and the viewer's own status.
+  active(user: SessionUser) {
+    return this.db
+      .createQueryBuilder(Election, 'e')
+      .leftJoin(
+        ElectionVoter,
+        'v',
+        'v.electionId = e.id AND v.userId = :viewer',
+        { viewer: user.id },
+      )
+      .select('e.id', 'id')
+      .addSelect('e.title', 'title')
+      .addSelect('e.endsAt', 'endsAt')
+      .addSelect('v.userId IS NOT NULL', 'eligible')
+      .addSelect('COALESCE(v.hasVoted, false)', 'hasVoted')
+      .where('e.openedAt IS NOT NULL')
+      .andWhere('(e.endsAt IS NULL OR e.endsAt > statement_timestamp())')
+      .orderBy('e.id', 'DESC')
+      .getRawMany<
+        Pick<Election, 'id' | 'title' | 'endsAt'> & {
+          eligible: boolean;
+          hasVoted: boolean;
+        }
+      >();
   }
 
   async list(user: SessionUser) {
@@ -87,7 +143,14 @@ export class ElectionsService {
       )
       .addSelect('e.tallies')
       .orderBy('e.id', 'DESC');
-    if (user.role !== SUPER_ADMIN) query.where('e.openedAt IS NOT NULL');
+    if (user.role === SUPER_ADMIN) {
+      query.addSelect(
+        'EXISTS (SELECT 1 FROM notification n WHERE n."electionId" = e.id)',
+        'hasNotifications',
+      );
+    } else {
+      query.where('e.openedAt IS NOT NULL');
+    }
 
     // Wait for a ballot admitted just before the deadline to commit before
     // publishing the final count. All API instances use the database clock.
@@ -95,8 +158,8 @@ export class ElectionsService {
       .addSelect('statement_timestamp()', 'asOf')
       .useTransaction(true)
       .setLock('pessimistic_read', undefined, ['e'])
-      .getRawAndEntities<{ asOf: Date }>();
-    return elections.map((election) => {
+      .getRawAndEntities<{ asOf: Date; hasNotifications?: boolean }>();
+    return elections.map((election, index) => {
       const { id, title, openedAt, endsAt, electorate, turnout, viewer } =
         election;
       const status = phase(election, raw[0].asOf);
@@ -110,6 +173,7 @@ export class ElectionsService {
         turnout,
         eligible: !!viewer,
         hasVoted: viewer?.hasVoted ?? false,
+        hasNotifications: raw[index].hasNotifications,
         positions: status === 'closed' ? results(election) : election.positions,
       };
     });
@@ -119,7 +183,7 @@ export class ElectionsService {
   // Check the time only after acquiring the lock, even for queued submissions.
   private change<T>(
     id: number,
-    expected: 'draft' | 'open',
+    expected: 'draft' | 'open' | 'closed' | 'inactive',
     operation: (
       manager: EntityManager,
       election: Election,
@@ -137,11 +201,15 @@ export class ElectionsService {
       const [{ now }] = await manager.query<{ now: Date }[]>(
         'SELECT clock_timestamp() AS now',
       );
-      if (phase(election, now) !== expected) {
+      const status = phase(election, now);
+      if (expected === 'inactive' ? status === 'open' : status !== expected) {
         throw new ConflictException(
-          expected === 'draft'
-            ? 'ভোট শুরু হলে খসড়া পরিবর্তন করা যায় না।'
-            : 'এই নির্বাচনে এখন ভোট গ্রহণ চলছে না।',
+          {
+            draft: 'ভোট শুরু হলে খসড়া পরিবর্তন করা যায় না।',
+            open: 'এই নির্বাচনে এখন ভোট গ্রহণ চলছে না।',
+            closed: 'ভোট শেষ হলে এই কাজটি করতে পারবেন।',
+            inactive: 'ভোট চলাকালে নির্বাচন মুছে ফেলা যায় না।',
+          }[expected],
         );
       }
       return operation(manager, election, now);
@@ -163,8 +231,20 @@ export class ElectionsService {
     });
   }
 
-  removeDraft(id: number) {
-    return this.change(id, 'draft', async (manager) => {
+  removeNotifications(id: number) {
+    return this.change(id, 'closed', async (manager) => {
+      await manager.delete(Notification, { electionId: id });
+      return { id };
+    });
+  }
+
+  remove(id: number, status?: string) {
+    // A confirmation for a draft in a stale tab must not erase published results.
+    if (status !== undefined && status !== 'draft' && status !== 'closed')
+      throw new BadRequestException('নির্বাচনের অবস্থা সঠিক নয়।');
+    return this.change(id, status ?? 'inactive', async (manager) => {
+      await manager.delete(Notification, { electionId: id });
+      await manager.delete(ElectionVoter, { electionId: id });
       await manager.delete(Election, id);
       return { id };
     });
@@ -195,13 +275,10 @@ export class ElectionsService {
         ElectionVoter,
         members.map(({ id: userId }) => ({ electionId: id, userId })),
       );
-      const message =
-        '“' +
-        election.title +
-        '” নির্বাচন শুরু হয়েছে। ভোট দিতে নির্বাচন মেনুতে যান।';
+      const message = '“' + election.title + openingMessageSuffix;
       await manager.insert(
         Notification,
-        members.map(({ id: userId }) => ({ userId, message })),
+        members.map(({ id: userId }) => ({ userId, message, electionId: id })),
       );
       return { id };
     });

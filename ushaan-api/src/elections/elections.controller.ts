@@ -8,6 +8,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Query,
   Request,
   UseGuards,
 } from '@nestjs/common';
@@ -27,6 +28,12 @@ export class ElectionsController {
   @Header('Cache-Control', 'private, no-store')
   list(@Request() req: AuthenticatedRequest) {
     return this.elections.list(req.user);
+  }
+
+  @Get('active')
+  @Header('Cache-Control', 'private, no-store')
+  active(@Request() req: AuthenticatedRequest) {
+    return this.elections.active(req.user);
   }
 
   @Get('candidates')
@@ -50,8 +57,17 @@ export class ElectionsController {
 
   @Delete(':id')
   @Roles(SUPER_ADMIN)
-  remove(@Param('id', ParseIntPipe) id: number) {
-    return this.elections.removeDraft(id);
+  remove(
+    @Param('id', ParseIntPipe) id: number,
+    @Query('status') status?: string,
+  ) {
+    return this.elections.remove(id, status);
+  }
+
+  @Delete(':id/notifications')
+  @Roles(SUPER_ADMIN)
+  removeNotifications(@Param('id', ParseIntPipe) id: number) {
+    return this.elections.removeNotifications(id);
   }
 
   @Post(':id/open')

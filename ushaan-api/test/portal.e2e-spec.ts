@@ -1,6 +1,9 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
+import { ElectionsService } from '../src/elections/elections.service';
+import { ElectionVoter } from '../src/elections/entities/election.entity';
+import { Notification } from '../src/notifications/entities/notification.entity';
 import { UsersService } from '../src/users/users.service';
 import request from 'supertest';
 import { App } from 'supertest/types';
@@ -64,7 +67,7 @@ integration('portal on isolated PostgreSQL', () => {
     const module = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
-    app = module.createNestApplication<App>();
+    app = module.createNestApplication();
     app.useGlobalPipes(
       new ValidationPipe({
         whitelist: true,
@@ -72,7 +75,8 @@ integration('portal on isolated PostgreSQL', () => {
         transform: true,
       }),
     );
-    await app.init();
+    // Share one loopback port across requests, including concurrent votes.
+    await app.listen(0, '127.0.0.1');
     server = app.getHttpServer();
     const register = async (name: string) => {
       const response = await request(server)
@@ -928,6 +932,8 @@ integration('portal on isolated PostgreSQL', () => {
         request(server).get(url).set('Authorization', token);
       const post = (token: string, url: string, data: object = {}) =>
         request(server).post(url).set('Authorization', token).send(data);
+      const remove = (token: string, url: string) =>
+        request(server).delete(url).set('Authorization', token);
       const draft = () => ({
         title: 'বার্ষিক নির্বাচন',
         positions: [
@@ -935,8 +941,11 @@ integration('portal on isolated PostgreSQL', () => {
           { name: 'সম্পাদক', candidateIds: [staff] },
         ],
       });
-      const create = async () => {
-        const created = await post(root, '/elections', draft()).expect(201);
+      const create = async (title = draft().title) => {
+        const created = await post(root, '/elections', {
+          ...draft(),
+          title,
+        }).expect(201);
         return '/elections/' + (created.body as { id: number }).id;
       };
       const choices = (president: number, secretary: number | null) => [
@@ -997,16 +1006,18 @@ integration('portal on isolated PostgreSQL', () => {
           .set('Authorization', root)
           .send(draft())
           .expect(409);
-        await request(server)
-          .delete(url)
-          .set('Authorization', root)
-          .expect(409);
+        await remove(root, url).expect(409);
+        await remove(root, url + '?status=open').expect(400);
+        await remove(root, url + '/notifications').expect(409);
         await request(server)
           .patch('/users/' + lateId)
           .set('Authorization', root)
           .send({ isApproved: true })
           .expect(200);
         const late = await login('late');
+        expect((await get(late, '/elections/active')).body).toMatchObject([
+          { eligible: false, hasVoted: false },
+        ]);
         expect((await get(late)).body).toMatchObject([
           { title: 'Edited', eligible: false, electorate: 3 },
         ]);
@@ -1082,6 +1093,8 @@ integration('portal on isolated PostgreSQL', () => {
           );
         }
         await post(root, url + '/close').expect(201);
+        await remove(secretary, url).expect(403);
+        await remove(secretary, url + '/notifications').expect(403);
         await vote(member, first).expect(409);
         await post(root, url + '/open').expect(409);
         expect(((await get(member)).body as object[])[0]).toMatchObject({
@@ -1129,9 +1142,156 @@ integration('portal on isolated PostgreSQL', () => {
           status: 'closed',
           turnout: 0,
         });
+        await remove(root, url).expect(200);
       });
 
-      it('rechecks suspended nominees on opening and only deletes unpublished drafts', async () => {
+      it('shows only ongoing elections and the current viewer’s voting status on the dashboard', async () => {
+        const active = '/elections/active';
+        await request(server).get(active).expect(401);
+        const first = await create('প্রথম নির্বাচন');
+        const second = await create('দ্বিতীয় নির্বাচন');
+        await get(root, active).expect(200, []);
+        await post(root, first + '/open').expect(201);
+        const endsAt = new Date(Date.now() + 60000).toISOString();
+        await post(root, second + '/open', { endsAt }).expect(201);
+        await post(member, first + '/vote', {
+          choices: choices(userId, null),
+        }).expect(201);
+
+        const rows = [
+          {
+            id: Number(second.split('/').pop()),
+            title: 'দ্বিতীয় নির্বাচন',
+            endsAt,
+            eligible: true,
+            hasVoted: false,
+          },
+          {
+            id: Number(first.split('/').pop()),
+            title: 'প্রথম নির্বাচন',
+            endsAt: null,
+            eligible: true,
+            hasVoted: true,
+          },
+        ];
+        await get(member, active)
+          .expect('Cache-Control', 'private, no-store')
+          .expect(200, rows);
+        await get(accountant, active).expect(
+          200,
+          rows.map((row) => ({ ...row, hasVoted: false })),
+        );
+        await get(root, active).expect(
+          200,
+          rows.map((row) => ({ ...row, eligible: false, hasVoted: false })),
+        );
+        await post(root, first + '/close').expect(201);
+        await get(member, active).expect(200, [rows[0]]);
+        await app
+          .get(DataSource)
+          .query('UPDATE election SET "endsAt" = now() WHERE id = $1', [
+            rows[0].id,
+          ]);
+        await get(member, active).expect(200, []);
+      });
+
+      it('limits removal to the super admin and keeps same-title elections and alerts separate', async () => {
+        const data = app.get(DataSource);
+        const first = await create();
+        const second = await create();
+        const a = { electionId: Number(first.split('/').pop()) };
+        const b = { electionId: Number(second.split('/').pop()) };
+        await remove(root, first + '/notifications').expect(409);
+        for (const url of [first, second]) {
+          await post(root, url + '/open').expect(201);
+          await post(member, url + '/vote', {
+            choices: choices(staff, null),
+          }).expect(201);
+          await post(root, url + '/close').expect(201);
+        }
+        for (const url of [first, first + '/notifications']) {
+          await request(server).delete(url).expect(401);
+          for (const token of [member, admin, accountant]) {
+            await remove(token, url).expect(403);
+          }
+        }
+        const results = await get(member).expect(200);
+        await remove(root, first + '?status=draft').expect(409);
+        expect(results.text).not.toContain('hasNotifications');
+        const voters = await data.manager.countBy(ElectionVoter, a);
+        expect(voters).toBeGreaterThan(0);
+        expect(await data.manager.countBy(Notification, a)).toBe(voters);
+        await request(server)
+          .patch('/notifications/read-all')
+          .set('Authorization', member)
+          .expect(200);
+        await remove(root, first + '/notifications').expect(200);
+        expect(await data.manager.countBy(Notification, a)).toBe(0);
+        expect(await data.manager.countBy(Notification, b)).toBe(voters);
+        expect(await data.manager.countBy(ElectionVoter, a)).toBe(voters);
+        expect((await get(member)).body).toEqual(results.body);
+        const list = (await get(root)).body as object[];
+        expect(list[0]).toMatchObject({
+          id: b.electionId,
+          hasNotifications: true,
+        });
+        expect(list[1]).toMatchObject({
+          id: a.electionId,
+          hasNotifications: false,
+        });
+
+        await remove(root, second + '?status=closed').expect(200);
+        expect(await data.manager.countBy(Notification, b)).toBe(0);
+        expect(await data.manager.countBy(ElectionVoter, b)).toBe(0);
+        expect((await get(member)).body).toEqual(
+          (results.body as object[]).slice(1),
+        );
+        await remove(root, second).expect(404);
+        await remove(root, first).expect(200);
+        const log = await get(root, '/audit');
+        expect(log.text).toContain('DELETE /elections/:id/notifications');
+        expect(log.body).toContainEqual(
+          expect.objectContaining({
+            action: 'DELETE /elections/:id',
+            targetId: b.electionId,
+          }),
+        );
+      });
+
+      it('links pre-upgrade alerts to their original election before removing them', async () => {
+        const data = app.get(DataSource);
+        const title = 'পুরোনো নির্বাচন';
+        const first = await create(title);
+        const second = await create(title);
+        const ids = [first, second].map((url) => Number(url.split('/').pop()));
+        for (const url of [first, second]) {
+          await post(root, url + '/open').expect(201);
+          await post(root, url + '/close').expect(201);
+        }
+        const alerts = data.getRepository(Notification);
+        const copies = (electionId: number) =>
+          alerts.find({ where: { electionId }, order: { id: 'ASC' } });
+        const originals = await Promise.all(ids.map(copies));
+        await data.query(
+          'UPDATE notification SET "electionId" = NULL WHERE "electionId" = ANY($1)',
+          [ids],
+        );
+        const unrelated = await alerts.save({
+          userId,
+          message: originals[0][0].message,
+          createdAt: new Date('2000-01-01T00:00:00Z'),
+        });
+        await app.get(ElectionsService).onModuleInit();
+        await app.get(ElectionsService).onModuleInit();
+        expect(await Promise.all(ids.map(copies))).toEqual(originals);
+        await remove(root, first + '/notifications').expect(200);
+        expect(await copies(ids[0])).toHaveLength(0);
+        expect(await copies(ids[1])).toEqual(originals[1]);
+        await remove(root, second).expect(200);
+        expect(await alerts.existsBy({ id: unrelated.id })).toBe(true);
+      });
+
+      it('rechecks suspended nominees on opening and allows deleting unpublished drafts', async () => {
         const url = await create();
         const users = app.get(UsersService);
         await users.update(staff, { isSuspended: true });

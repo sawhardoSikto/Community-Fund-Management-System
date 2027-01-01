@@ -15,6 +15,10 @@ export class Notification {
   @Column()
   userId: number;
 
+  @Index('IDX_notification_election', { where: '"electionId" IS NOT NULL' })
+  @Column({ type: 'int', nullable: true, select: false })
+  electionId: number | null;
+
   @Column()
   message: string;
 

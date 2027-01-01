@@ -16,4 +16,7 @@ CREATE TABLE IF NOT EXISTS "election_voter" (
   "hasVoted" boolean NOT NULL DEFAULT false,
   PRIMARY KEY ("electionId", "userId")
 );
+ALTER TABLE "notification" ADD COLUMN IF NOT EXISTS "electionId" integer;
+CREATE INDEX IF NOT EXISTS "IDX_notification_election"
+  ON "notification" ("electionId") WHERE "electionId" IS NOT NULL;
 COMMIT;

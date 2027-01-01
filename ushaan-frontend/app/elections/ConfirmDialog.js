@@ -6,7 +6,9 @@ import { bn, errorMessage } from './shared';
 const actions = {
   open: ['ভোট গ্রহণ শুরু করবেন?', 'ভোট শুরু করুন'],
   close: ['ভোট গ্রহণ শেষ করবেন?', 'শেষ করে ফল প্রকাশ করুন'],
-  delete: ['খসড়া মুছে ফেলবেন?', 'মুছে ফেলুন'],
+  delete: ['নির্বাচন মুছে ফেলবেন?', 'মুছে ফেলুন'],
+  deleteDraft: ['খসড়া মুছে ফেলবেন?', 'মুছে ফেলুন'],
+  deleteNotifications: ['নোটিফিকেশন মুছে ফেলবেন?', 'নোটিফিকেশন মুছুন'],
   vote: ['আপনার ব্যালট যাচাই করুন', 'ভোট জমা দিন'],
 };
 
@@ -14,7 +16,9 @@ export default function ConfirmDialog({ election, action, choices, onCancel, onS
   const ref = useRef(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [title, label] = actions[action];
+  const draft = election.status === 'draft';
+  const [title, label] = actions[action === 'delete' && draft ? 'deleteDraft' : action];
+  const destructive = action === 'delete' || action === 'deleteNotifications';
 
   useEffect(() => {
     const dialog = ref.current;
@@ -29,7 +33,8 @@ export default function ConfirmDialog({ election, action, choices, onCancel, onS
     setBusy(true);
     setError('');
     try {
-      if (action === 'delete') await api.delete(url);
+      if (action === 'delete') await api.delete(url, { params: { status: election.status } });
+      else if (action === 'deleteNotifications') await api.delete(url + '/notifications');
       else if (action === 'vote') await api.post(url + '/vote', { choices });
       else if (action === 'open') await api.post(url + '/open', deadline ? { endsAt: new Date(deadline + '+06:00').toISOString() } : {});
       else await api.post(url + '/close');
@@ -44,7 +49,7 @@ export default function ConfirmDialog({ election, action, choices, onCancel, onS
     <dialog ref={ref} aria-labelledby="confirm-title" onCancel={event => busy ? event.preventDefault() : onCancel()}
       className="m-auto max-h-[90dvh] w-[92%] max-w-md rounded-2xl bg-white p-5 text-ink sm:p-6 backdrop:bg-black/50">
       <h2 id="confirm-title" className="font-bold text-xl">{title}</h2>
-      <p className="text-brand mt-1 font-semibold">{election.title}</p>
+      <p className="text-brand mt-1 font-semibold">{destructive && `#${bn(election.id)} · `}{election.title}</p>
       <form onSubmit={confirm} className="mt-4 text-sm">
         <fieldset disabled={busy} className="min-w-0 space-y-4">
           {action === 'vote' && (
@@ -76,11 +81,19 @@ export default function ConfirmDialog({ election, action, choices, onCancel, onS
           {action === 'close' && (
             <p>{bn(election.electorate)} জনের মধ্যে {bn(election.turnout)} জন ভোট দিয়েছেন। এখন শেষ করলে সবাই ফলাফল দেখতে পাবেন। ভোট আবার চালু করা যাবে না।</p>
           )}
-          {action === 'delete' && <p className="text-danger">এই খসড়ার সব পদ ও প্রার্থীর তালিকা মুছে যাবে।</p>}
+          {action === 'deleteNotifications' && (
+            <p>সব ভোটারের ইনবক্স থেকে এই নির্বাচন শুরুর নোটিফিকেশন স্থায়ীভাবে মুছে যাবে। নির্বাচন ও ফলাফল অক্ষত থাকবে।</p>
+          )}
+          {action === 'delete' && (
+            <p className="text-danger">
+              {draft ? 'এই খসড়ার সব পদ ও প্রার্থীর তালিকা মুছে যাবে।' : 'নির্বাচন, ফলাফল ও ভোটার তালিকা স্থায়ীভাবে মুছে যাবে।'}
+              {election.hasNotifications && ' সব ভোটারের ইনবক্স থেকে এই নির্বাচনের নোটিফিকেশনও মুছে যাবে।'}
+            </p>
+          )}
           {error && <p role="alert" className="text-danger">{error}</p>}
           <div className="flex flex-wrap gap-4 items-center justify-end pt-2">
             <button type="button" onClick={onCancel}>{action === 'vote' ? 'ফিরে যান' : 'বাতিল'}</button>
-            <button type="submit" className={action === 'delete' ? 'bg-danger text-white rounded-lg px-4 py-2' : 'action compact'}>
+            <button type="submit" className={destructive ? 'bg-danger text-white rounded-lg px-4 py-2' : 'action compact'}>
               {busy ? 'অপেক্ষা করুন…' : label}
             </button>
           </div>

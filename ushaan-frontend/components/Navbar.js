@@ -22,15 +22,10 @@ function Notifications({ open, toggle, close }) {
     }
   }, 30000, true, true);
 
-  async function markRead(clear = false) {
+  async function markRead() {
     try {
       await api.patch('/notifications/read-all');
-      if (clear) {
-        setItems([]);
-        close();
-      } else {
-        setItems(prev => prev.map(n => ({ ...n, isRead: true })));
-      }
+      setItems(prev => prev.map(n => ({ ...n, isRead: true })));
     } catch (error) {
       console.error(error);
     }
@@ -49,7 +44,7 @@ function Notifications({ open, toggle, close }) {
         <section className="popover-panel alerts-panel">
           <div className="flex justify-between items-center px-4 py-3 border-b border-line">
             <h2 className="font-bold">নোটিফিকেশন</h2>
-            {!!items.length && <button className="text-sm text-brand" onClick={() => markRead(true)}>সব মুছুন</button>}
+            <button className="icon-button" aria-label="নোটিফিকেশন বন্ধ করুন" onClick={close}><X size={17} /></button>
           </div>
           <div className="overflow-y-auto max-h-[60dvh] text-sm">
             {!items.length && <p className="p-5 text-muted">কোনো নোটিফিকেশন নেই</p>}

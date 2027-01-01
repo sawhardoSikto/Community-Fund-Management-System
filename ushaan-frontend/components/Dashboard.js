@@ -1,11 +1,14 @@
 import Link from 'next/link';
+import { useQuery } from '@tanstack/react-query';
 import {
-  ArrowRight, Banknote, BriefcaseBusiness, ChartNoAxesCombined, CircleDollarSign, ClipboardPenLine,
+  ArrowRight, Banknote, BriefcaseBusiness, ChartNoAxesCombined, CheckCircle2, CircleDollarSign, ClipboardPenLine,
   FileSpreadsheet, FolderKanban, HandCoins, Landmark, LayoutDashboard, ReceiptText,
   ChevronRight, History, Settings, TrendingUp, UsersRound, Vote, Wallet, WalletCards,
 } from 'lucide-react';
 import NoticeBoard from './NoticeBoard';
-import { ROLE_LABELS } from '@/lib/constants';
+import api from '@/lib/api';
+import { FUND_ROLES, ROLE_LABELS } from '@/lib/constants';
+import { bn, when } from '@/app/elections/shared';
 
 const metrics = [
   ['totalAsset', 'মোট সম্পদ', Landmark],
@@ -15,6 +18,40 @@ const metrics = [
 ];
 const number = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
 const period = new Intl.DateTimeFormat('bn-BD', { month: 'long', year: 'numeric' });
+
+function ActiveElections({ user }) {
+  const { data, isError } = useQuery({
+    queryKey: [user.id, user.role, '/elections/active'],
+    queryFn: async ({ signal }) => (await api.get('/elections/active', { signal })).data,
+    refetchInterval: 30000,
+    retry: false, gcTime: 0, networkMode: 'always',
+  });
+  if (isError || !data?.length) return null;
+
+  return (
+    <section aria-label="চলমান নির্বাচন" className="mb-6 rounded-2xl border border-brand/20 bg-mint divide-y divide-brand/15">
+      {data.map(({ id, title, endsAt, eligible, hasVoted }) => {
+        const canVote = eligible && !hasVoted && FUND_ROLES.includes(user.role);
+        return (
+          <div key={id} className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+            <div className="flex items-start gap-3">
+              <span className="rounded-xl bg-white p-2.5 text-brand"><Vote size={22} /></span>
+              <div>
+                <p className="text-xs text-brand font-semibold">ভোট চলছে · নির্বাচন #{bn(id)}</p>
+                <h2 className="text-lg font-bold">{title}</h2>
+                {endsAt && <p className="text-sm text-muted">শেষ হবে {when(endsAt)} (বাংলাদেশ সময়)</p>}
+                {hasVoted && <p className="flex items-center gap-1.5 text-sm text-brand mt-1"><CheckCircle2 size={16} />আপনার ভোট জমা হয়েছে।</p>}
+              </div>
+            </div>
+            <Link href={`/elections?id=${id}`} className={canVote ? 'action shrink-0' : 'text-link shrink-0 text-sm'}>
+              {canVote ? 'ভোট দিন' : 'নির্বাচন দেখুন'} <ArrowRight size={18} />
+            </Link>
+          </div>
+        );
+      })}
+    </section>
+  );
+}
 
 function PaymentDueBanner({ months, fines = [] }) {
   const monthly = months.reduce((sum, due) => sum + Number(due.amount), 0);
@@ -69,6 +106,7 @@ export function DashboardHeader({ user, dues }) {
           <Link href="/dashboard/ledger"><ChartNoAxesCombined size={17} />আয়-ব্যয় রিপোর্ট</Link>
         </div>
       </div>
+      <ActiveElections user={user} />
       {dues && <PaymentDueBanner months={dues.data} fines={dues.fines} />}
     </>
   );
