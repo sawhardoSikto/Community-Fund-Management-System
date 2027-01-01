@@ -215,7 +215,7 @@ export default function FinanceDashboard({ role }) {
     } catch (error) {
       if (!signal.aborted) console.error(error);
     }
-  }, 15000, !!user && !loading);
+  }, 30000, !!user && !loading && !loadError);
 
   const endpoint = {
     expenses: '/expenses', settings: '/settings',

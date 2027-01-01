@@ -4,11 +4,13 @@ import { useEffect, useState, useRef } from 'react';
 import Image from 'next/image';
 import PageLoading, { LoadError } from '@/components/PageLoading';
 import { usePortalPage } from '@/lib/session';
+import { useInvalidateMemberLists } from '@/lib/useList';
 import api from '@/lib/api';
 import { MONTH_NAMES, ROLES, ROLE_LABELS } from '@/lib/constants';
 import UserAvatar from '@/components/UserAvatar';
 
 export default function ProfilePage() {
+  const invalidateMemberLists = useInvalidateMemberLists();
   const [profile, setProfile] = useState(null);
   const [loadError, setLoadError] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -83,6 +85,7 @@ export default function ProfilePage() {
       });
 
       const updatedProfile = res.data.data;
+      invalidateMemberLists();
       const updatedUser = { 
         ...user, 
         name: updatedProfile.name,

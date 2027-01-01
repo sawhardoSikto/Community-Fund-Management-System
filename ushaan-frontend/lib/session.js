@@ -33,7 +33,7 @@ export function usePortalPage(roles, load, redirectToDashboard = false) {
   const user = useSession();
   const router = useRouter();
   const allowed = !!user && (!roles || roles.includes(user.role));
-  const initialize = useEffectEvent(load);
+  const initialize = useEffectEvent(() => load?.());
   const role = user?.role;
   const ready = user !== undefined;
   useEffect(() => {

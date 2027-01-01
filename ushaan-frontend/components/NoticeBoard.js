@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import api from '@/lib/api';
+import { useList } from '@/lib/useList';
 import { ROLE_LABELS, ROLES } from '@/lib/constants';
 
 function authorLabel(author) {
@@ -12,9 +13,7 @@ function authorLabel(author) {
 }
 
 export default function NoticeBoard({ user }) {
-  const [notices, setNotices] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
+  const { rows: notices, loading, error: failed, retry: refresh } = useList('/notices');
   const [submitting, setSubmitting] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [selectedNotice, setSelectedNotice] = useState(null);
@@ -29,16 +28,6 @@ export default function NoticeBoard({ user }) {
   // Permissions check
   const isAuthorized = user && ['super_admin', 'admin', 'general_secretary', 'accountant'].includes(user.role);
 
-  const [version, setVersion] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    api.get('/notices', { signal: controller.signal })
-      .then(res => setNotices(res.data.data || []))
-      .catch(() => { if (!controller.signal.aborted) setFailed(true); })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    return () => controller.abort();
-  }, [version]);
-
   const handleCreateOpen = () => {
     setForm({ title: '', content: '' });
     setIsCreateOpen(true);
@@ -51,8 +40,7 @@ export default function NoticeBoard({ user }) {
     try {
       await api.post('/notices', form);
       setIsCreateOpen(false);
-      setLoading(true);
-      setVersion(v => v + 1);
+      refresh();
     } catch (err) {
       console.error('Error creating notice:', err);
     } finally {
@@ -74,8 +62,7 @@ export default function NoticeBoard({ user }) {
     try {
       await api.patch(`/notices/${editId}`, form);
       setIsEditOpen(false);
-      setLoading(true);
-      setVersion(v => v + 1);
+      refresh();
     } catch (err) {
       console.error('Error updating notice:', err);
     } finally {
@@ -88,8 +75,7 @@ export default function NoticeBoard({ user }) {
     if (!confirm('আপনি কি নিশ্চিত যে এই নোটিশটি ডিলিট করতে চান?')) return;
     try {
       await api.delete(`/notices/${noticeId}`);
-      setLoading(true);
-      setVersion(v => v + 1);
+      refresh();
       if (selectedNotice && selectedNotice.id === noticeId) {
         setIsDetailOpen(false);
       }
@@ -143,11 +129,7 @@ export default function NoticeBoard({ user }) {
           <span className="loading loading-spinner loading-md text-brand" />
         </div>
       ) : failed ? (
-        <button className="text-link text-sm" onClick={() => {
-          setFailed(false);
-          setLoading(true);
-          setVersion(v => v + 1);
-        }}>নোটিশ লোড হয়নি। আবার চেষ্টা করুন</button>
+        <button className="text-link text-sm" onClick={refresh}>নোটিশ লোড হয়নি। আবার চেষ্টা করুন</button>
       ) : notices.length === 0 ? (
         <div className="text-center py-8 text-muted text-sm">কোনো নোটিশ নেই</div>
       ) : (

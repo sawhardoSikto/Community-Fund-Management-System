@@ -66,11 +66,15 @@ export class FinesService {
   }
 
   async remove(id: number): Promise<{ message: string }> {
-    const fine = await this.findOne(id);
-    if (fine.status === FineStatus.PAID) {
+    // Recheck the status in the write so a concurrent approval cannot lose its fine.
+    const { affected } = await this.fineRepo.delete({
+      id,
+      status: FineStatus.PENDING,
+    });
+    if (!affected) {
+      await this.findOne(id); // Preserve 404 for an unknown fine.
       throw new BadRequestException('Cannot delete a paid fine');
     }
-    await this.fineRepo.remove(fine);
     return { message: 'Fine deleted successfully' };
   }
 }

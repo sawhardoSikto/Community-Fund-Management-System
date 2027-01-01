@@ -4,9 +4,11 @@ import { useState } from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
 import UserAvatar from './UserAvatar';
 import api from '@/lib/api';
+import { useInvalidateMemberLists } from '@/lib/useList';
 import { ROLES, ROLE_LABELS } from '@/lib/constants';
 
 export default function MemberManagement({ allUsers, user, showToast, refresh }) {
+  const invalidateMemberLists = useInvalidateMemberLists();
   const [editing, setEditing] = useState(null);
   const [busy, setBusy] = useState(false);
   const isSuper = user.role === ROLES.SUPER_ADMIN;
@@ -21,6 +23,7 @@ export default function MemberManagement({ allUsers, user, showToast, refresh })
     try {
       if (data) await api.patch(`/users/${id}`, data);
       else await api.delete(`/users/${id}`);
+      invalidateMemberLists();
       setEditing(null);
       showToast(message);
       await refresh();

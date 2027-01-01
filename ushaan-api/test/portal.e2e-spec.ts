@@ -260,6 +260,10 @@ integration('portal on isolated PostgreSQL', () => {
         .send({ status })
         .expect(200);
     await change('approved');
+    await request(server)
+      .delete('/fines/' + includedFine)
+      .set('Authorization', admin)
+      .expect(400);
     expect((await get('/payments/my/dues')).body).toMatchObject({
       count: 0,
       current: { ...period, status: 'approved' },
@@ -369,6 +373,57 @@ integration('portal on isolated PostgreSQL', () => {
       .delete('/fines/' + id)
       .set('Authorization', admin)
       .expect(200);
+  });
+
+  it('rolls back approval and refuses a manual payment if a selected fine disappears', async () => {
+    const addFine = async () => {
+      const response = await request(server)
+        .post('/fines')
+        .set('Authorization', admin)
+        .send({ userId: staff, amount: 15, reason: 'Rollback test' })
+        .expect(201);
+      return (response.body as { id: number }).id;
+    };
+    const removeFine = (id: number) =>
+      request(server)
+        .delete('/fines/' + id)
+        .set('Authorization', admin)
+        .expect(200);
+    const get = (path: string) =>
+      request(server).get(path).set('Authorization', accountant).expect(200);
+
+    const remaining = await addFine();
+    const removed = await addFine();
+    const bills = { paymentMethod: 'cash', fineIds: [remaining, removed] };
+    const submitted = await request(server)
+      .post('/payments')
+      .set('Authorization', accountant)
+      .send({ ...period, ...bills, type: 'fine' })
+      .expect(201);
+    const { id } = (submitted.body as { data: { id: number } }).data;
+    await removeFine(removed);
+    const history = await get('/payments/my');
+
+    await request(server)
+      .patch('/payments/' + id + '/status')
+      .set('Authorization', accountant)
+      .send({ status: 'approved' })
+      .expect(400);
+    await request(server)
+      .post('/payments/manual')
+      .set('Authorization', accountant)
+      .send({ userId: staff, ...bills })
+      .expect(400);
+    expect((await get('/payments/my')).body).toEqual(history.body);
+    expect((await get('/fines/my/pending')).body).toMatchObject([
+      { id: remaining, paymentId: null },
+    ]);
+    await request(server)
+      .patch('/payments/' + id + '/status')
+      .set('Authorization', accountant)
+      .send({ status: 'rejected' })
+      .expect(200);
+    await removeFine(remaining);
   });
 
   it('tracks outstanding capital on active and completed projects and preserves the full project route', async () => {

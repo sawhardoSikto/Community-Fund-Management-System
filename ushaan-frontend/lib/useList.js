@@ -1,28 +1,63 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from './api';
+import { usePortalPage, useSession } from './session';
 
-export function useList(url) {
-  const [attempt, setAttempt] = useState(0);
-  const [result, setResult] = useState(null);
+// Only these two lists can be reused across page visits. Project summaries include money.
+const reusable = new Set(['/notices', '/users?view=directory']);
+
+export function ListProvider({ children }) {
+  const [client] = useState(() => new QueryClient());
+  const user = useSession();
+  const id = user?.id;
+  const role = user?.role;
 
   useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    api.get(url, { signal }).then(({ data }) => {
+    // Also discard the old session's data when another tab signs out.
+    return () => client.removeQueries({ queryKey: [id, role] });
+  }, [client, id, role]);
+
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+}
+
+// Member edits can also change the author shown on a notice.
+export function useInvalidateMemberLists() {
+  const client = useQueryClient();
+  const user = useSession();
+  return () => client.invalidateQueries({
+    queryKey: [user.id, user.role],
+    predicate: query => reusable.has(query.queryKey[2]),
+  });
+}
+
+export function useList(url) {
+  const client = useQueryClient();
+  const user = usePortalPage();
+  const queryKey = [user?.id, user?.role, url];
+  const lifetime = reusable.has(url) ? 60_000 : 0;
+  const query = useQuery({
+    queryKey,
+    enabled: !!user,
+    staleTime: lifetime,
+    gcTime: lifetime,
+    retry: false,
+    refetchOnWindowFocus: lifetime > 0,
+    refetchOnReconnect: false,
+    networkMode: 'always',
+    queryFn: async ({ signal }) => {
+      const { data } = await api.get(url, { signal });
       const rows = Array.isArray(data) ? data : data?.data;
-      if (!signal.aborted) setResult(Array.isArray(rows) ? { rows } : { error: true });
-    }).catch(() => {
-      if (!signal.aborted) setResult({ error: true });
-    });
-    return () => controller.abort();
-  }, [url, attempt]);
+      if (!Array.isArray(rows)) throw new Error('Invalid list response');
+      return rows;
+    },
+  });
 
-  function retry() {
-    setResult(null);
-    setAttempt(value => value + 1);
-  }
-
-  return { loading: result === null, rows: result?.rows ?? [], error: result?.error, retry };
+  return {
+    loading: query.isPending || query.isFetching,
+    rows: query.data ?? [],
+    error: query.isError,
+    retry: () => client.invalidateQueries({ queryKey }),
+  };
 }

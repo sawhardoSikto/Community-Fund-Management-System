@@ -15,7 +15,7 @@ import {
   forwardRef,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In } from 'typeorm';
+import { EntityManager, Repository, In } from 'typeorm';
 import { SheetsService } from 'src/sheets/sheets.service';
 import { Payment, PaymentStatus } from './entities/payment.entity';
 import { CreatePaymentDto } from './dto/create-payment.dto';
@@ -274,89 +274,89 @@ export class PaymentsService implements OnModuleInit {
     };
   }
 
+  // A stale bill must not charge a member for a missing or already paid fine.
+  private async syncPaymentFines(manager: EntityManager, payment: Payment) {
+    if (!payment.fineIds) return;
+    let ids: unknown;
+    try {
+      ids = JSON.parse(payment.fineIds);
+    } catch {
+      throw new BadRequestException('Invalid payment fine list');
+    }
+    if (!Array.isArray(ids) || !ids.every(Number.isInteger)) {
+      throw new BadRequestException('Invalid payment fine list');
+    }
+    if (!ids.length) return;
+
+    const where = { id: In(ids), userId: payment.userId };
+    const result =
+      payment.status === PaymentStatus.APPROVED
+        ? await manager.update(
+            Fine,
+            { ...where, status: FineStatus.PENDING },
+            {
+              status: FineStatus.PAID,
+              paidAt: payment.approvedAt,
+              paymentId: payment.id,
+            },
+          )
+        : await manager.update(
+            Fine,
+            { ...where, status: FineStatus.PAID, paymentId: payment.id },
+            { status: FineStatus.PENDING, paidAt: null, paymentId: null },
+          );
+    if (result.affected !== ids.length) {
+      throw new BadRequestException(
+        'জরিমানার তথ্য পরিবর্তিত হয়েছে। আবার বিল দেখুন।',
+      );
+    }
+  }
+
   // Accountant — payment approve/reject/revert করো
   async updatePaymentStatus(
     paymentId: number,
     accountantId: number,
     dto: UpdatePaymentDto,
   ) {
-    const payment = await this.paymentRepo.findOne({
-      where: { id: paymentId },
-    });
-    if (!payment) throw new NotFoundException('Payment not found');
+    const { payment, oldStatus, oldMonth, oldYear } =
+      await this.paymentRepo.manager.transaction(async (manager) => {
+        const payment = await manager.findOne(Payment, {
+          where: { id: paymentId },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (!payment) throw new NotFoundException('Payment not found');
 
-    const oldStatus = payment.status;
-    const oldMonth = payment.capturedInMonth;
-    const oldYear = payment.capturedInYear;
-
-    if (oldStatus === PaymentStatus.APPROVED && oldMonth && oldYear) {
-      if (this.sheetsService.isMonthLocked(oldMonth, oldYear)) {
-        throw new BadRequestException(
-          'Cannot modify or revert a payment from a locked month.',
-        );
-      }
-    }
-
-    if (
-      oldStatus === PaymentStatus.APPROVED &&
-      dto.status !== PaymentStatus.APPROVED
-    ) {
-      if (payment.fineIds) {
-        try {
-          const fineIds = JSON.parse(payment.fineIds) as number[];
-          if (Array.isArray(fineIds) && fineIds.length > 0) {
-            await this.fineRepo.update(
-              { id: In(fineIds) },
-              {
-                status: FineStatus.PENDING,
-                paidAt: null,
-                paymentId: null,
-              },
-            );
-          }
-        } catch (err) {
-          console.error('Failed to revert fine statuses to pending', err);
+        const oldStatus = payment.status;
+        const oldMonth = payment.capturedInMonth;
+        const oldYear = payment.capturedInYear;
+        const wasApproved = oldStatus === PaymentStatus.APPROVED;
+        if (
+          wasApproved &&
+          oldMonth &&
+          oldYear &&
+          this.sheetsService.isMonthLocked(oldMonth, oldYear)
+        ) {
+          throw new BadRequestException(
+            'Cannot modify or revert a payment from a locked month.',
+          );
         }
-      }
-    }
 
-    if (dto.status === PaymentStatus.PENDING) {
-      payment.status = PaymentStatus.PENDING;
-      payment.capturedInMonth = null;
-      payment.capturedInYear = null;
-      payment.approvedBy = null;
-      payment.approvedAt = null;
-    } else {
-      payment.status = dto.status;
-      payment.approvedBy = accountantId;
-      if (dto.status === PaymentStatus.APPROVED) {
-        payment.approvedAt = new Date();
-        const capture = this.getCaptureMonthAndYear();
-        payment.capturedInMonth = capture.month;
-        payment.capturedInYear = capture.year;
-
-        if (payment.fineIds) {
-          try {
-            const fineIds = JSON.parse(payment.fineIds) as number[];
-            if (Array.isArray(fineIds) && fineIds.length > 0) {
-              await this.fineRepo.update(
-                { id: In(fineIds) },
-                {
-                  status: FineStatus.PAID,
-                  paidAt: new Date(),
-                  paymentId: payment.id,
-                },
-              );
-            }
-          } catch (err) {
-            console.error('Failed to update fine statuses to paid', err);
-          }
+        const approved = dto.status === PaymentStatus.APPROVED;
+        if (dto.status !== oldStatus) {
+          payment.status = dto.status;
+          payment.approvedBy =
+            dto.status === PaymentStatus.PENDING ? null : accountantId;
+          const capture = approved ? this.getCaptureMonthAndYear() : null;
+          payment.approvedAt = approved ? new Date() : null;
+          payment.capturedInMonth = capture?.month ?? null;
+          payment.capturedInYear = capture?.year ?? null;
         }
-      }
-    }
-
-    if (dto.note !== undefined) payment.note = dto.note;
-    await this.paymentRepo.save(payment);
+        if (dto.note !== undefined) payment.note = dto.note;
+        await manager.save(payment);
+        if (wasApproved !== approved)
+          await this.syncPaymentFines(manager, payment);
+        return { payment, oldStatus, oldMonth, oldYear };
+      });
 
     // Notifications
     if (
@@ -453,10 +453,11 @@ export class PaymentsService implements OnModuleInit {
           status: FineStatus.PENDING,
         },
       });
-      finesTotal = fines.reduce((sum, f) => sum + Number(f.amount), 0);
-      if (fines.length > 0) {
-        fineNoteSuffix = `Fines covered: ${fines.map((f) => `${f.reason} (${f.amount} ৳)`).join(', ')}`;
+      if (fines.length !== fineIds.length) {
+        throw new BadRequestException('নির্বাচিত জরিমানা পরিশোধযোগ্য নয়।');
       }
+      finesTotal = fines.reduce((sum, f) => sum + Number(f.amount), 0);
+      fineNoteSuffix = `Fines covered: ${fines.map((f) => `${f.reason} (${f.amount} ৳)`).join(', ')}`;
     }
 
     let totalAmount = finesTotal;
@@ -508,19 +509,10 @@ export class PaymentsService implements OnModuleInit {
       note: finalNote || 'Manually added by admin/accountant',
     });
 
-    await this.paymentRepo.save(payment);
-
-    // Update Fines
-    if (fineIds.length > 0) {
-      await this.fineRepo.update(
-        { id: In(fineIds) },
-        {
-          status: FineStatus.PAID,
-          paidAt: approvedDate,
-          paymentId: payment.id,
-        },
-      );
-    }
+    await this.paymentRepo.manager.transaction(async (manager) => {
+      await manager.save(payment);
+      await this.syncPaymentFines(manager, payment);
+    });
 
     await this.notificationsService.create(
       dto.userId,

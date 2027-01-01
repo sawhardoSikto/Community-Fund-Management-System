@@ -2,6 +2,7 @@ import '@fontsource-variable/noto-sans-bengali';
 import '@fontsource-variable/noto-serif-bengali';
 import './globals.css';
 import Navbar from '@/components/Navbar';
+import { ListProvider } from '@/lib/useList';
 
 export const metadata = {
   title: { default: 'ঊষাণ', template: '%s | ঊষাণ' },
@@ -15,7 +16,9 @@ export default function RootLayout({ children }) {
       <body className="min-h-dvh flex flex-col">
         <a className="skip" href="#content">মূল অংশে যান</a>
         <Navbar />
-        <main id="content" className="flex-1">{children}</main>
+        <main id="content" className="flex-1">
+          <ListProvider>{children}</ListProvider>
+        </main>
         <footer className="print:hidden border-t border-line">
           <div className="shell flex flex-wrap justify-between gap-2 py-6 text-sm text-muted">
             <p>© {new Date().getFullYear()} ঊষাণ। সর্বস্বত্ব সংরক্ষিত।</p>
