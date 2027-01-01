@@ -19,6 +19,7 @@ export default function SecretaryDashboard() {
   const [allUsers, setAllUsers] = useState([]);
   const [myPayments, setMyPayments] = useState([]);
   const [fines, setFines] = useState([]);
+  const [dues, setDues] = useState(null);
 
   const showToast = (msg, success = true) => {
     setToast({ show: true, msg, success });
@@ -29,16 +30,18 @@ export default function SecretaryDashboard() {
     setLoading(true);
     setLoadError(false);
     try {
-      const [overallRes, usersRes, paymentsRes, finesRes] = await Promise.all([
+      const [overallRes, usersRes, paymentsRes, finesRes, duesRes] = await Promise.all([
         api.get('/sheets/overall-status'),
         api.get('/users'),
         api.get('/payments/my'),
         api.get('/fines'),
+        api.get('/payments/my/dues'),
       ]);
       setOverallStatus(overallRes.data.data);
       setAllUsers(usersRes.data || []);
       setMyPayments(paymentsRes.data.data || []);
       setFines(finesRes.data || []);
+      setDues(duesRes.data);
     } catch (err) { setLoadError(true); console.error(err); }
     finally { setLoading(false); }
   };
@@ -69,7 +72,7 @@ export default function SecretaryDashboard() {
       )}
 
       <div className="shell py-8">
-        <DashboardHeader user={user} />
+        <DashboardHeader user={user} dues={tab !== 'my-payment' && dues} />
         <FundSummary data={overallStatus} />
         <DashboardTabs tabs={TABS} active={tab} onChange={setTab} />
         <div className="mt-6">
@@ -78,8 +81,8 @@ export default function SecretaryDashboard() {
           {tab === 'my-payment' && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <div className="panel p-5">
-                <h2 className="text-base font-bold text-ink mb-4">আমার মাসিক পেমেন্ট</h2>
-                <PaymentForm user={user} onSuccess={(msg) => { showToast(msg); fetchAll(); }} />
+                <h2 className="text-base font-bold text-ink mb-4">আমার পেমেন্ট</h2>
+                <PaymentForm dues={dues} onSuccess={(msg) => { showToast(msg); fetchAll(); }} />
               </div>
               <div className="panel p-5">
                 <h2 className="text-base font-bold text-ink mb-4">পেমেন্ট ইতিহাস</h2>

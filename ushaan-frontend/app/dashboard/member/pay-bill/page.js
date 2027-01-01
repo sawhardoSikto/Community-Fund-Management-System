@@ -1,365 +1,57 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
+import { ArrowLeft, CircleCheck, History } from 'lucide-react';
 import PageLoading, { LoadError } from '@/components/PageLoading';
+import PaymentForm from '@/components/PaymentForm';
 import { usePortalPage } from '@/lib/session';
 import api from '@/lib/api';
-import { MONTH_NAMES } from '@/lib/constants';
+import { dashboardPath, FUND_ROLES } from '@/lib/constants';
 
 export default function MemberPayBill() {
   const [loadError, setLoadError] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [myPayments, setMyPayments] = useState([]);
-  const [myDues, setMyDues] = useState([]);
-  const [paymentForm, setPaymentForm] = useState({
-    month: new Date().getMonth() + 1,
-    year: new Date().getFullYear(),
-    paymentMethod: 'bkash',
-    transactionNumber: '',
-    note: '',
-  });
-  const [submitting, setSubmitting] = useState(false);
-  const [toast, setToast] = useState({ show: false, msg: '', success: true });
-  const dueInfo = myDues.filter(d => d.year < paymentForm.year ||
-    (d.year === paymentForm.year && d.month < paymentForm.month));
-  const [pendingFines, setPendingFines] = useState([]);
-  const [selectedFineIds, setSelectedFineIds] = useState([]);
-
-  const showToast = (msg, success = true) => {
-    setToast({ show: true, msg, success });
-    setTimeout(() => setToast(t => ({ ...t, show: false })), 3000);
-  };
-
-  const clampToCurrentMonth = (month, year) => {
-    const now = new Date();
-    const currentMonth = now.getMonth() + 1;
-    const currentYear = now.getFullYear();
-    if (year > currentYear || (year === currentYear && month > currentMonth)) {
-      return { month: currentMonth, year: currentYear };
-    }
-    return { month, year };
-  };
+  const [dues, setDues] = useState(null);
+  const [success, setSuccess] = useState('');
 
   const fetchPaymentData = async () => {
-    setLoading(true);
+    setDues(null);
     setLoadError(false);
     try {
-      const [paymentsRes, duesRes, finesRes, next] = await Promise.all([
-        api.get('/payments/my'),
-        api.get('/payments/my/dues'),
-        api.get('/fines/my/pending'),
-        api.get('/payments/my/next-unpaid').catch(() => null),
-      ]);
-      if (next?.data?.month && next.data.year) {
-        const period = clampToCurrentMonth(next.data.month, next.data.year);
-        setPaymentForm(f => ({ ...f, ...period }));
-      }
-      setMyPayments(paymentsRes.data.data || []);
-      setMyDues(duesRes.data.data || []);
-      const pendingFinesData = finesRes.data || [];
-      setPendingFines(pendingFinesData);
-      setSelectedFineIds(pendingFinesData.map(f => f.id));
-    } catch (err) { setLoadError(true); console.error(err); }
-    finally { setLoading(false); }
-  };
-
-  const handlePaymentSubmit = async (e) => {
-    e.preventDefault();
-    const now = new Date();
-    const currentMonth = now.getMonth() + 1;
-    const currentYear = now.getFullYear();
-    if (
-      paymentForm.year > currentYear ||
-      (paymentForm.year === currentYear && paymentForm.month > currentMonth)
-    ) {
-      showToast('অগ্রিম পেমেন্ট করা যাবে না। শুধুমাত্র চলতি বা পূর্ববর্তী মাসের পেমেন্ট করা যাবে।', false);
-      return;
-    }
-    setSubmitting(true);
-    try {
-      await api.post('/payments', {
-        ...paymentForm,
-        type: 'monthly',
-        fineIds: selectedFineIds,
-      });
-      showToast('পেমেন্ট জমা হয়েছে! অনুমোদনের অপেক্ষায়।');
-
-      setPaymentForm(f => ({ ...f, transactionNumber: '', note: '' }));
-      // Refresh data
-      await fetchPaymentData();
+      const response = await api.get('/payments/my/dues');
+      setDues(response.data);
     } catch (err) {
-      showToast(err.response?.data?.message || 'পেমেন্ট ব্যর্থ হয়েছে', false);
-    } finally { setSubmitting(false); }
-  };
-
-  const user = usePortalPage(['member'], fetchPaymentData);
-
-  const monthlyAmount = user?.monthlyAmount || 200;
-  if (loadError) return <LoadError retry={fetchPaymentData} />;
-  if (loading || !user) return <PageLoading />;
-
-  const paymentCoversMonth = (p, month, year) => {
-    if (p.month === month && p.year === year) return true;
-    if (!p.coveredMonths) return false;
-    try {
-      const covered = typeof p.coveredMonths === 'string'
-        ? JSON.parse(p.coveredMonths)
-        : p.coveredMonths;
-      return Array.isArray(covered) && covered.some(c => c.month === month && c.year === year);
-    } catch {
-      return false;
+      setLoadError(true);
+      console.error(err);
     }
   };
 
-  const selectedMonthPaid = myPayments.find(
-    p => p.status === 'approved' && paymentCoversMonth(p, paymentForm.month, paymentForm.year)
-  );
-  const selectedMonthPending = myPayments.find(
-    p => p.status === 'pending' && paymentCoversMonth(p, paymentForm.month, paymentForm.year)
-  );
-  const now = new Date();
-  const currentMonth = now.getMonth() + 1;
-  const currentYear = now.getFullYear();
-  const isFutureMonth =
-    paymentForm.year > currentYear ||
-    (paymentForm.year === currentYear && paymentForm.month > currentMonth);
+  const user = usePortalPage(FUND_ROLES, fetchPaymentData, true);
+
+  if (!user) return <PageLoading />;
 
   return (
-    <div className="portal py-10 px-4">
-      {toast.show && (
-        <div className="toast toast-top toast-center z-50 pt-4">
-          <div className={`flex items-center gap-2 px-5 py-3 rounded-2xl text-sm font-semibold ${toast.success ? 'bg-brand text-white' : 'bg-danger text-white'}`}>
-            {toast.success
-              ? <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>
-              : <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>}
-            {toast.msg}
-          </div>
-        </div>
-      )}
-
+    <div className="portal py-8 px-4">
       <div className="max-w-xl mx-auto">
-        {/* Title */}
-        <div className="mb-6 text-center sm:text-left">
-          <h1 className="text-2xl font-bold text-ink">চাঁদা পেমেন্ট করুন</h1>
-          <p className="text-muted mt-1 text-sm">ঊষাণ কমিউনিটি ফান্ড</p>
-        </div>
-
-        {/* Payment Form Card */}
+        <Link className="text-link text-sm mb-5" href={dashboardPath(user.role)}>
+          <ArrowLeft size={16} /> ড্যাশবোর্ড
+        </Link>
+        <h1 className="mb-5">পেমেন্ট করুন</h1>
+        {success && (
+          <p role="status" className="flex items-center gap-2 rounded-xl bg-mint text-brand font-semibold p-4 mb-4">
+            <CircleCheck size={20} className="shrink-0" /> {success}
+          </p>
+        )}
         <div className="panel p-6 md:p-8">
-          <h2 className="text-base font-bold text-ink mb-6 flex items-center gap-2 border-b border-line pb-4">
-            <span className="w-7 h-7 rounded-lg bg-sand flex items-center justify-center text-brand text-sm">
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
-              </svg>
-            </span>
-            চাঁদার বিবরণী ও পেমেন্ট ফর্ম
-          </h2>
-
-          {/* Selected month status */}
-          {isFutureMonth ? (
-            <div className="flex items-center gap-3 bg-red-500/10 border border-red-500/20 rounded-lg p-4 mb-5">
-              <svg className="w-5 h-5 text-danger shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-              </svg>
-              <div>
-                <p className="text-sm font-bold text-danger">অগ্রিম পেমেন্ট করা যাবে না</p>
-                <p className="text-xs text-muted mt-0.5">আপনি শুধুমাত্র চলতি মাস ({MONTH_NAMES[currentMonth - 1]} {currentYear}) বা পূর্ববর্তী বকেয়া মাসের পেমেন্ট করতে পারবেন।</p>
-              </div>
-            </div>
-          ) : selectedMonthPaid ? (
-            <div className="flex items-center gap-3 bg-emerald-500/10 border border-emerald-500/20 rounded-lg p-4 mb-5">
-              <svg className="w-5 h-5 text-brand shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-              </svg>
-              <div>
-                <p className="text-sm font-bold text-brand">এই মাসের পেমেন্ট পরিশোধিত হয়েছে</p>
-                <p className="text-xs text-muted mt-0.5">{MONTH_NAMES[paymentForm.month - 1]} {paymentForm.year}</p>
-              </div>
-            </div>
-          ) : selectedMonthPending ? (
-            <div className="flex items-center gap-3 bg-sand border border-amber-500/20 rounded-lg p-4 mb-5">
-              <svg className="w-5 h-5 text-brand shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-              <div>
-                <p className="text-sm font-bold text-brand">অনুমোদনের অপেক্ষায় আছে</p>
-                <p className="text-xs text-muted mt-0.5">{selectedMonthPending.transactionNumber || selectedMonthPending.paymentMethod}</p>
-              </div>
-            </div>
-          ) : null}
-
-          <form onSubmit={handlePaymentSubmit} className="space-y-5">
-            {/* Month + Year */}
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-muted mb-1.5">মাস</label>
-                <select value={paymentForm.month}
-                  onChange={e => setPaymentForm(f => ({ ...f, month: parseInt(e.target.value) }))}
-                  className="w-full px-3 py-2.5 bg-white border border-line rounded-lg text-ink text-sm focus:outline-none focus:border-brand transition-colors">
-                  {MONTH_NAMES.map((m, i) => (
-                    <option
-                      key={i}
-                      value={i + 1}
-                      disabled={paymentForm.year > currentYear || (paymentForm.year === currentYear && i + 1 > currentMonth)}
-                    >
-                      {m}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-muted mb-1.5">বছর</label>
-                <input type="number" max={currentYear} value={paymentForm.year}
-                  onChange={e => setPaymentForm(f => ({ ...f, year: parseInt(e.target.value) || currentYear }))}
-                  className="w-full px-3 py-2.5 bg-white border border-line rounded-lg text-ink text-sm focus:outline-none focus:border-brand transition-colors" />
-              </div>
-            </div>
-
-            {/* Payment Method */}
-            <div>
-              <label className="block text-xs font-semibold text-muted mb-2">পেমেন্ট পদ্ধতি</label>
-              <div className="grid grid-cols-2 gap-2">
-                {[
-                  {
-                    value: 'bkash',
-                    label: 'বিকাশ',
-                    icon: <span className="w-4 h-4 rounded bg-[#E2136E] text-white flex items-center justify-center text-xs font-bold shrink-0">b</span>
-                  },
-                  {
-                    value: 'nagad',
-                    label: 'নগদ',
-                    icon: <span className="w-4 h-4 rounded bg-[#F04923] text-white flex items-center justify-center text-xs font-bold shrink-0">n</span>
-                  },
-                  {
-                    value: 'cash',
-                    label: 'নগদ অর্থ',
-                    icon: (
-                      <svg className="w-4 h-4 text-brand shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
-                      </svg>
-                    )
-                  },
-                  {
-                    value: 'card',
-                    label: 'কার্ড',
-                    icon: (
-                      <svg className="w-4 h-4 text-brand shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
-                      </svg>
-                    )
-                  },
-                ].map(method => (
-                  <button key={method.value} type="button"
-                    onClick={() => setPaymentForm(f => ({ ...f, paymentMethod: method.value, transactionNumber: '' }))}
-                    className={`flex items-center justify-center gap-2 py-2.5 rounded-lg text-xs font-bold transition-colors border ${paymentForm.paymentMethod === method.value ? 'bg-brand text-white border-brand' : 'bg-mist border-line text-ink hover:bg-mint hover:text-pine'}`}>
-                    {method.icon}
-                    <span>{method.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Transaction Number & Note side by side */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {paymentForm.paymentMethod !== 'cash' && (
-                <div>
-                  <label className="block text-xs font-semibold text-muted mb-1.5">
-                    {paymentForm.paymentMethod === 'bkash' ? 'বিকাশ নম্বর' :
-                      paymentForm.paymentMethod === 'nagad' ? 'নগদ নম্বর' : 'ট্রানজেকশন ID'}
-                  </label>
-                  <input type="text" value={paymentForm.transactionNumber}
-                    onChange={e => setPaymentForm(f => ({ ...f, transactionNumber: e.target.value }))}
-                    placeholder={paymentForm.paymentMethod === 'card' ? 'Transaction ID' : '01XXXXXXXXX'}
-                    className="w-full px-3 py-2.5 bg-white border border-line rounded-lg text-ink text-sm placeholder:text-muted focus:outline-none focus:border-brand transition-colors" />
-                </div>
-              )}
-              <div className={paymentForm.paymentMethod === 'cash' ? 'col-span-2' : ''}>
-                <label className="block text-xs font-semibold text-muted mb-1.5">নোট (ঐচ্ছিক)</label>
-                <input type="text" value={paymentForm.note}
-                  onChange={e => setPaymentForm(f => ({ ...f, note: e.target.value }))}
-                  placeholder="কোনো তথ্য থাকলে লিখুন"
-                  className="w-full px-3 py-2.5 bg-white border border-line rounded-lg text-ink text-sm placeholder:text-muted focus:outline-none focus:border-brand transition-colors" />
-              </div>
-            </div>
-
-            {/* Pending Fines Selection */}
-            {pendingFines.length > 0 && (
-              <div className="bg-mist border border-line rounded-lg p-4">
-                <h3 className="text-xs font-bold text-ink mb-3 flex items-center gap-1.5">
-                  ! বকেয়া জরিমানা পরিশোধ করুন (ঐচ্ছিক)
-                </h3>
-                <div className="space-y-2">
-                  {pendingFines.map(fine => {
-                    const isChecked = selectedFineIds.includes(fine.id);
-                    return (
-                      <label key={fine.id} className="flex items-center justify-between p-2.5 bg-mist hover:bg-mist rounded-lg border border-line cursor-pointer transition-colors">
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            onChange={() => {
-                              if (isChecked) {
-                                setSelectedFineIds(selectedFineIds.filter(id => id !== fine.id));
-                              } else {
-                                setSelectedFineIds([...selectedFineIds, fine.id]);
-                              }
-                            }}
-                            className="checkbox checkbox-amber checkbox-xs rounded shrink-0"
-                          />
-                          <div className="text-left">
-                            <p className="text-xs font-bold text-ink">{fine.reason}</p>
-                            <p className="text-xs text-muted mt-0.5">{new Date(fine.createdAt).toLocaleDateString('bn-BD')}</p>
-                          </div>
-                        </div>
-                        <span className="text-xs font-bold text-danger">+{Number(fine.amount).toFixed(0)} ৳</span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Amount Info */}
-            <div className="bg-sand border border-amber-500/10 rounded-lg p-4 space-y-2">
-              <div className="bg-mist rounded-lg p-3 space-y-1.5">
-                <div className="flex justify-between">
-                  <span className="text-xs text-muted">চলতি মাস চাঁদা ({MONTH_NAMES[paymentForm.month - 1]} {paymentForm.year})</span>
-                  <span className="text-xs font-bold text-ink">{monthlyAmount} ৳</span>
-                </div>
-                {dueInfo && dueInfo.length > 0 && (
-                  <div className="flex justify-between text-danger">
-                    <span className="text-xs">বকেয়া চাঁদা ({dueInfo.length} মাস)</span>
-                    <span className="text-xs font-bold">{dueInfo.length * monthlyAmount} ৳</span>
-                  </div>
-                )}
-                {pendingFines.filter(f => selectedFineIds.includes(f.id)).length > 0 && (
-                  <div className="flex justify-between text-danger">
-                    <span className="text-xs">নির্বাচিত জরিমানা ({pendingFines.filter(f => selectedFineIds.includes(f.id)).length}টি)</span>
-                    <span className="text-xs font-bold">+{pendingFines.filter(f => selectedFineIds.includes(f.id)).reduce((sum, f) => sum + Number(f.amount), 0)} ৳</span>
-                  </div>
-                )}
-                <div className="flex justify-between pt-1.5 border-t border-line">
-                  <span className="text-xs font-bold text-ink">সর্বমোট প্রদেয়</span>
-                  <span className="text-sm font-bold text-brand">
-                    {((dueInfo ? dueInfo.length : 0) + 1) * monthlyAmount + pendingFines.filter(f => selectedFineIds.includes(f.id)).reduce((sum, f) => sum + Number(f.amount), 0)} ৳
-                  </span>
-                </div>
-              </div>
-              <p className="text-xs text-muted">বিকাশ/নগদে সর্বমোট টাকা পেমেন্ট করার পর এই ফর্মটি সাবমিট করুন</p>
-            </div>
-
-            {/* Submit Button */}
-            <button type="submit"
-              disabled={submitting || !!selectedMonthPaid || !!selectedMonthPending || isFutureMonth}
-              className="w-full flex items-center justify-center gap-2 py-3 bg-brand hover:bg-pine text-white font-bold rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
-              {submitting && <span className="loading loading-spinner loading-xs" />}
-              {submitting ? 'জমা হচ্ছে...'
-                : isFutureMonth ? 'অগ্রিম পেমেন্ট অনুমোদিত নয়'
-                  : selectedMonthPaid ? 'এই মাস পরিশোধিত'
-                    : selectedMonthPending ? 'অনুমোদন বাকি'
-                      : 'পেমেন্ট জমা দিন'}
-            </button>
-          </form>
+          {loadError ? <LoadError retry={fetchPaymentData} /> : !dues ? <PageLoading /> : (
+            <PaymentForm dues={dues} onSuccess={(message) => {
+              setSuccess(message);
+              fetchPaymentData();
+            }} />
+          )}
+          <Link href="/dashboard/member/payment-history" className="text-link text-sm mt-5">
+            <History size={17} /> পেমেন্ট ইতিহাস দেখুন
+          </Link>
         </div>
       </div>
     </div>

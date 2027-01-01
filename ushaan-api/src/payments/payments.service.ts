@@ -66,7 +66,12 @@ export class PaymentsService implements OnModuleInit {
 
   // Member — payment submit করো
   async createPayment(userId: number, dto: CreatePaymentDto) {
-    const { user, first, coverage } = await this.memberSchedule(userId);
+    const fineIds = dto.fineIds ?? [];
+    const fineOnly = dto.type === 'fine';
+    const { user, first, coverage, fines } = await this.memberSchedule(
+      userId,
+      fineIds.length > 0,
+    );
 
     const now = new Date();
     const currentMonth = now.getMonth() + 1;
@@ -80,45 +85,33 @@ export class PaymentsService implements OnModuleInit {
       );
     }
 
-    // ১. Due months খোঁজো
-    const dueMonths = unpaidPeriods(
-      first,
-      periodKey(dto.month, dto.year),
-      coverage,
-    );
-    const coveredMonths = [...dueMonths, { month: dto.month, year: dto.year }];
-    let totalAmount = user.monthlyAmount * coveredMonths.length;
-
-    let finesTotal = 0;
-    let fineIdsStr: string | null = null;
-    let fineNoteSuffix = '';
-
-    if (dto.fineIds && dto.fineIds.length > 0) {
-      const fines = await this.fineRepo.find({
-        where: {
-          id: In(dto.fineIds),
-          userId,
-          status: FineStatus.PENDING,
-        },
-      });
-      finesTotal = fines.reduce((sum, f) => sum + Number(f.amount), 0);
-      totalAmount += finesTotal;
-      fineIdsStr = JSON.stringify(fines.map((f) => f.id));
-      if (fines.length > 0) {
-        fineNoteSuffix = ` Fines covered: ${fines.map((f) => `${f.reason} (${f.amount} ৳)`).join(', ')}`;
-      }
-    }
-
-    // ২. Current month already paid or covered?
-    if (coverage.has(periodKey(dto.month, dto.year)))
+    const selected = periodKey(dto.month, dto.year);
+    if (!fineOnly && coverage.has(selected))
       throw new BadRequestException(
         `Payment for ${dto.month}/${dto.year} already submitted`,
       );
-    // ৩. Single bundled payment create করো
+    const selectedFines = fines.filter((fine) => fineIds.includes(fine.id));
+    if (
+      (fineOnly && !fineIds.length) ||
+      selectedFines.length !== fineIds.length
+    )
+      throw new BadRequestException('নির্বাচিত জরিমানা পরিশোধযোগ্য নয়।');
+
+    const dueMonths = fineOnly ? [] : unpaidPeriods(first, selected, coverage);
+    const coveredMonths = fineOnly
+      ? []
+      : [...dueMonths, { month: dto.month, year: dto.year }];
+    const totalAmount =
+      user.monthlyAmount * coveredMonths.length +
+      selectedFines.reduce((sum, fine) => sum + Number(fine.amount), 0);
+    const fineNoteSuffix = selectedFines.length
+      ? ` Fines covered: ${selectedFines.map((f) => `${f.reason} (${f.amount} ৳)`).join(', ')}`
+      : '';
+
     const payment = this.paymentRepo.create({
       userId,
-      month: dto.month,
-      year: dto.year,
+      month: fineOnly ? currentMonth : dto.month,
+      year: fineOnly ? currentYear : dto.year,
       amount: totalAmount,
       paymentMethod: dto.paymentMethod,
       transactionNumber: dto.transactionNumber,
@@ -128,46 +121,70 @@ export class PaymentsService implements OnModuleInit {
           : dto.note || ''
       }${fineNoteSuffix}`,
       status: PaymentStatus.PENDING,
-      coveredMonths: JSON.stringify(coveredMonths),
+      coveredMonths: fineOnly ? null : JSON.stringify(coveredMonths),
       type: dto.type || 'monthly',
-      fineIds: fineIdsStr,
+      fineIds: fineIds.length ? JSON.stringify(fineIds) : null,
     });
     await this.paymentRepo.save(payment);
 
     return {
-      message: `Payment submitted (${coveredMonths.length} months)`,
+      message: fineOnly
+        ? 'Fine payment submitted'
+        : `Payment submitted (${coveredMonths.length} months)`,
       dueMonths: dueMonths.length,
       totalAmount,
       data: payment,
     };
   }
 
-  private async memberSchedule(userId: number) {
-    const [user, payments, opening, settings] = await Promise.all([
-      this.usersService.findFundMember(userId),
-      this.paymentRepo.find({
-        where: {
-          userId,
-          status: In([PaymentStatus.PENDING, PaymentStatus.APPROVED]),
-        },
-        select: {
-          month: true,
-          year: true,
-          type: true,
-          status: true,
-          coveredMonths: true,
-        },
-      }),
-      this.openingBalanceRepo.findOne({ where: { userId } }),
-      this.settingsService.getSettings(),
-    ]);
+  private async memberSchedule(userId: number, includeFines = false) {
+    const [user, payments, opening, settings, pendingFines] = await Promise.all(
+      [
+        this.usersService.findFundMember(userId),
+        this.paymentRepo.find({
+          where: {
+            userId,
+            status: In([PaymentStatus.PENDING, PaymentStatus.APPROVED]),
+          },
+          select: {
+            month: true,
+            year: true,
+            type: true,
+            status: true,
+            coveredMonths: true,
+            fineIds: includeFines,
+          },
+        }),
+        this.openingBalanceRepo.findOne({ where: { userId } }),
+        this.settingsService.getSettings(),
+        includeFines
+          ? this.fineRepo.find({
+              where: { userId, status: FineStatus.PENDING },
+              order: { createdAt: 'ASC' },
+            })
+          : undefined,
+      ],
+    );
     if (!user) throw new NotFoundException('User not found');
     const start = dueStart(user.createdAt, opening, settings);
     const coverage = indexCoverage(payments);
     const first = periodKey(start.month, start.year);
     let next = first;
     while (coverage.has(next)) next++;
-    return { user, first, coverage, next };
+    // Fines remain pending in the ledger until approval, but cannot be paid twice.
+    const submitted = new Set<number>();
+    for (const payment of payments) {
+      if (payment.status !== PaymentStatus.PENDING || !payment.fineIds)
+        continue;
+      try {
+        const ids: unknown = JSON.parse(payment.fineIds);
+        if (Array.isArray(ids)) ids.forEach((id: number) => submitted.add(id));
+      } catch {
+        // Ignore malformed legacy fine lists.
+      }
+    }
+    const fines = pendingFines?.filter((fine) => !submitted.has(fine.id)) ?? [];
+    return { user, first, coverage, next, fines };
   }
 
   async getSheetPaymentData() {
@@ -192,7 +209,7 @@ export class PaymentsService implements OnModuleInit {
   async getMyPayments(userId: number) {
     const payments = await this.paymentRepo.find({
       where: { userId },
-      order: { year: 'DESC', month: 'DESC' },
+      order: { year: 'DESC', month: 'DESC', createdAt: 'DESC' },
     });
     return {
       message: 'Payments fetched',
@@ -535,8 +552,12 @@ export class PaymentsService implements OnModuleInit {
 
   // Member এর due list বানাও
   async getMemberDueHistory(userId: number, month?: number, year?: number) {
-    const { user, first, coverage } = await this.memberSchedule(userId);
+    const { user, first, coverage, fines } = await this.memberSchedule(
+      userId,
+      true,
+    );
     const now = new Date();
+    const current = periodKey(now.getMonth() + 1, now.getFullYear());
     const end = periodKey(
       month ? Number(month) : now.getMonth() + 1,
       year ? Number(year) : now.getFullYear(),
@@ -545,17 +566,24 @@ export class PaymentsService implements OnModuleInit {
       ...period,
       amount: user.monthlyAmount,
     }));
-    return { message: 'Due history fetched', count: data.length, data };
+    return {
+      message: 'Due history fetched',
+      count: data.length,
+      data,
+      fines,
+      current: {
+        ...periodFromKey(current),
+        status:
+          coverage.get(current)?.status ?? (current >= first ? 'due' : 'paid'),
+      },
+    };
   }
 
   async getMemberBills(userId: number) {
-    const [{ user, first, coverage, next }, fines] = await Promise.all([
-      this.memberSchedule(userId),
-      this.fineRepo.find({
-        where: { userId, status: FineStatus.PENDING },
-        order: { createdAt: 'ASC' },
-      }),
-    ]);
+    const { user, first, coverage, next, fines } = await this.memberSchedule(
+      userId,
+      true,
+    );
     const now = new Date();
     const current = periodKey(now.getMonth() + 1, now.getFullYear());
     const dues = unpaidPeriods(first, current + 1, coverage).map((d) => ({

@@ -238,7 +238,16 @@ integration('portal on isolated PostgreSQL', () => {
       .set('Authorization', member)
       .send(body)
       .expect(400);
-    expect((await get('/payments/my/dues')).body).toMatchObject({ count: 0 });
+    expect((await get('/payments/my/dues')).body).toMatchObject({
+      count: 0,
+      current: { ...period, status: 'pending' },
+      fines: [{ id: outstandingFine }],
+    });
+    await request(server)
+      .post('/payments')
+      .set('Authorization', member)
+      .send({ ...body, type: 'fine' })
+      .expect(400);
     const pending = await request(server)
       .get('/payments/pending')
       .set('Authorization', accountant)
@@ -251,6 +260,11 @@ integration('portal on isolated PostgreSQL', () => {
         .send({ status })
         .expect(200);
     await change('approved');
+    expect((await get('/payments/my/dues')).body).toMatchObject({
+      count: 0,
+      current: { ...period, status: 'approved' },
+      fines: [{ id: outstandingFine }],
+    });
     expect((await get('/payments/my/total-paid')).body).toMatchObject({
       grandTotal: 225,
     });
@@ -291,10 +305,70 @@ integration('portal on isolated PostgreSQL', () => {
       data: { totalAsset: '0.00' },
     });
     await change('rejected');
-    expect((await get('/payments/my/dues')).body).toMatchObject({ count: 1 });
+    expect((await get('/payments/my/dues')).body).toMatchObject({
+      count: 1,
+      current: { ...period, status: 'due' },
+      fines: [{ id: includedFine }],
+    });
     expect((await get('/users')).body).toContainEqual(
       expect.objectContaining({ id: userId, dueAmount: 225 }),
     );
+  });
+
+  it('only removes submitted bills from the dashboard and keeps them in personal history', async () => {
+    const get = (path: string) =>
+      request(server).get(path).set('Authorization', accountant).expect(200);
+    const dues = async () => (await get('/payments/my/dues')).body as unknown;
+    const added = await request(server)
+      .post('/fines')
+      .set('Authorization', admin)
+      .send({ userId: staff, amount: 25, reason: 'Separate payment' })
+      .expect(201);
+    const { id } = added.body as { id: number };
+    const submit = (type: string, ids: number[], status = 201) =>
+      request(server)
+        .post('/payments')
+        .set('Authorization', accountant)
+        .send({ ...period, type, paymentMethod: 'cash', fineIds: ids })
+        .expect(status);
+
+    const monthly = await submit('monthly', []);
+    expect(await dues()).toMatchObject({
+      count: 0,
+      fines: [{ id }],
+    });
+    await submit('fine', [], 400);
+    const fine = await submit('fine', [id]);
+    expect(fine.body).toMatchObject({
+      totalAmount: 25,
+      data: { status: 'pending', coveredMonths: null },
+    });
+    expect(await dues()).toMatchObject({ count: 0, fines: [] });
+    const history = (await get('/payments/my')).body as { data: unknown[] };
+    for (const type of ['monthly', 'fine']) {
+      expect(history.data).toContainEqual(
+        expect.objectContaining({ type, status: 'pending' }),
+      );
+    }
+    const reject = async (response: { body: unknown }) => {
+      const { data } = response.body as { data: { id: number } };
+      await request(server)
+        .patch('/payments/' + data.id + '/status')
+        .set('Authorization', accountant)
+        .send({ status: 'rejected' })
+        .expect(200);
+    };
+    await reject(monthly);
+    expect(await dues()).toMatchObject({ count: 1, fines: [] });
+    await reject(fine);
+    expect(await dues()).toMatchObject({
+      count: 1,
+      fines: [{ id }],
+    });
+    await request(server)
+      .delete('/fines/' + id)
+      .set('Authorization', admin)
+      .expect(200);
   });
 
   it('tracks outstanding capital on active and completed projects and preserves the full project route', async () => {

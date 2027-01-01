@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Bell, ChevronDown, LayoutDashboard, LogOut, Menu, UserRound, X } from 'lucide-react';
-import { ROLE_LABELS, dashboardPath, canManageProjects } from '@/lib/constants';
+import { FUND_ROLES, ROLE_LABELS, dashboardPath, canManageProjects } from '@/lib/constants';
 import { useSession, useVisiblePoll } from '@/lib/session';
 import UserAvatar from './UserAvatar';
 import api from '@/lib/api';
@@ -81,7 +81,8 @@ export default function Navbar() {
   const dashboard = dashboardPath(user?.role);
   const links = user ? [
     [dashboard, 'ড্যাশবোর্ড'],
-    ...(user.role === 'member' ? [['/dashboard/member/pay-bill', 'পেমেন্ট করুন'], ['/dashboard/member/payment-history', 'পেমেন্ট ইতিহাস']] : []),
+    ...(user.role === 'member' ? [['/dashboard/member/pay-bill', 'পেমেন্ট করুন']] : []),
+    ...(FUND_ROLES.includes(user.role) ? [['/dashboard/member/payment-history', 'পেমেন্ট ইতিহাস']] : []),
     ...(canManageProjects(user.role) ? [['/projects', 'প্রজেক্ট']] : []),
     ['/members', 'সদস্য'],
   ] : [['/', 'হোম'], ['/#services', 'কার্যক্রম'], ['/members', 'সদস্য তালিকা']];

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import PageLoading, { LoadError } from '@/components/PageLoading';
 import { usePortalPage } from '@/lib/session';
 import api from '@/lib/api';
-import { MONTH_NAMES } from '@/lib/constants';
+import { FUND_ROLES, MONTH_NAMES } from '@/lib/constants';
 
 export default function MemberPaymentHistory() {
   const [loadError, setLoadError] = useState(false);
@@ -24,7 +24,7 @@ export default function MemberPaymentHistory() {
     }
   };
 
-  const user = usePortalPage(['member'], fetchPaymentHistory);
+  const user = usePortalPage(FUND_ROLES, fetchPaymentHistory, true);
 
   if (loadError) return <LoadError retry={fetchPaymentHistory} />;
   if (loading || !user) return <PageLoading />;
@@ -46,7 +46,7 @@ export default function MemberPaymentHistory() {
                 <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
               </svg>
             </span>
-            আমার বিগত সকল চাঁদা পেমেন্ট
+            আমার সব পেমেন্ট
           </h2>
 
           {myPayments.length === 0 ? (
@@ -54,11 +54,11 @@ export default function MemberPaymentHistory() {
           ) : (
             <div className="space-y-3 max-h-[500px] overflow-y-auto pr-1">
               {myPayments.map(payment => (
-                <div key={payment.id} className="flex items-center justify-between px-4 py-3 bg-mist rounded-lg hover:bg-mist transition-colors">
-                  <div className="flex items-center gap-3">
+                <div key={payment.id} className="flex items-start justify-between gap-3 px-4 py-3 bg-mist rounded-lg">
+                  <div className="flex min-w-0 items-center gap-3">
                     <div className={`w-2 h-2 rounded-full shrink-0 ${payment.status === 'approved' ? 'bg-emerald-400' : payment.status === 'pending' ? 'bg-brand' : 'bg-red-400'}`} />
                     <div>
-                      <p className="text-sm font-semibold text-ink">{MONTH_NAMES[payment.month - 1]} {payment.year}</p>
+                      <p className="text-sm font-semibold text-ink">{payment.type === 'fine' && 'জরিমানা · '}{MONTH_NAMES[payment.month - 1]} {payment.year}</p>
                       <p className="text-xs text-muted">
                         {payment.paymentMethod === 'bkash' ? 'বিকাশ' :
                           payment.paymentMethod === 'nagad' ? 'নগদ' :
@@ -72,8 +72,8 @@ export default function MemberPaymentHistory() {
                       )}
                     </div>
                   </div>
-                  <div className="text-right">
-                    <p className="text-sm font-bold text-ink">{Number(payment.amount).toFixed(0)} ৳</p>
+                  <div className="shrink-0 text-right whitespace-nowrap">
+                    <p className="text-sm font-bold text-ink">{Number(payment.amount).toLocaleString('bn-BD')} ৳</p>
                     <span className={`inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-lg border ${payment.status === 'approved' ? 'bg-emerald-500/10 text-brand border-emerald-500/20' : payment.status === 'pending' ? 'bg-sand text-brand border-amber-500/20' : 'bg-red-500/10 text-danger border-red-500/20'}`}>
                       {payment.status === 'approved' ? (
                         <>

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import {
-  Banknote, BriefcaseBusiness, ChartNoAxesCombined, CircleDollarSign, ClipboardPenLine,
+  ArrowRight, Banknote, BriefcaseBusiness, ChartNoAxesCombined, CircleDollarSign, ClipboardPenLine,
   FileSpreadsheet, FolderKanban, HandCoins, Landmark, LayoutDashboard, ReceiptText,
   ChevronRight, History, Settings, TrendingUp, UsersRound, Wallet, WalletCards,
 } from 'lucide-react';
@@ -14,19 +14,63 @@ const metrics = [
   ['totalProfit', 'নিট লাভ/ক্ষতি', TrendingUp],
 ];
 const number = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
+const period = new Intl.DateTimeFormat('bn-BD', { month: 'long', year: 'numeric' });
 
-export function DashboardHeader({ user }) {
+function PaymentDueBanner({ months, fines = [] }) {
+  const monthly = months.reduce((sum, due) => sum + Number(due.amount), 0);
+  const penalties = fines.reduce((sum, fine) => sum + Number(fine.amount), 0);
+  if (monthly + penalties <= 0) return null;
+
+  const monthLabel = months.length === 1
+    ? `${period.format(new Date(months[0].year, months[0].month - 1))}-এর`
+    : `${months.length.toLocaleString('bn-BD')} মাসের`;
+
   return (
-    <div className="dashboard-heading">
-      <div>
-        <p className="text-sm font-semibold text-brand mb-1">{ROLE_LABELS[user?.role]} ড্যাশবোর্ড</p>
-        <h1>স্বাগতম, {user?.name}</h1>
+    <section aria-label="আপনার বকেয়া" className="mb-6 flex flex-col gap-4 rounded-2xl border border-amber-500/30 bg-sand p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+      <div className="flex items-start gap-3">
+        <span className="rounded-xl bg-white p-2.5 text-danger"><ReceiptText size={22} /></span>
+        <div>
+          <h2 className="text-lg font-bold">
+            আপনার বকেয়া <span className="text-danger">৳ {(monthly + penalties).toLocaleString('bn-BD')}</span>
+          </h2>
+          <div className="mt-1 flex flex-wrap gap-x-3 text-sm text-muted">
+            {monthly > 0 && <span>{monthLabel} চাঁদা{penalties > 0 && ` ৳ ${monthly.toLocaleString('bn-BD')}`}</span>}
+            {penalties > 0 && <span>{fines.length.toLocaleString('bn-BD')}টি জরিমানা{monthly > 0 && ` ৳ ${penalties.toLocaleString('bn-BD')}`}</span>}
+          </div>
+          {fines.length > 0 && (
+            <details className="mt-1 text-xs text-muted">
+              <summary className="cursor-pointer font-semibold">জরিমানার বিবরণ</summary>
+              <ul className="mt-1 space-y-1">
+                {fines.map(fine => (
+                  <li key={fine.id}>{fine.reason} · ৳ {Number(fine.amount).toLocaleString('bn-BD')} ({new Date(fine.createdAt).toLocaleDateString('bn-BD')})</li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
       </div>
-      <div className="report-links">
-        <Link href="/dashboard/monthly-sheet"><FileSpreadsheet size={17} />মাসিক শিট</Link>
-        <Link href="/dashboard/ledger"><ChartNoAxesCombined size={17} />আয়-ব্যয় রিপোর্ট</Link>
+      <Link className="action shrink-0" href="/dashboard/member/pay-bill" lang="en">
+        Pay Now <ArrowRight size={18} />
+      </Link>
+    </section>
+  );
+}
+
+export function DashboardHeader({ user, dues }) {
+  return (
+    <>
+      <div className="dashboard-heading">
+        <div>
+          <p className="text-sm font-semibold text-brand mb-1">{ROLE_LABELS[user?.role]} ড্যাশবোর্ড</p>
+          <h1>স্বাগতম, {user?.name}</h1>
+        </div>
+        <div className="report-links">
+          <Link href="/dashboard/monthly-sheet"><FileSpreadsheet size={17} />মাসিক শিট</Link>
+          <Link href="/dashboard/ledger"><ChartNoAxesCombined size={17} />আয়-ব্যয় রিপোর্ট</Link>
+        </div>
       </div>
-    </div>
+      {dues && <PaymentDueBanner months={dues.data} fines={dues.fines} />}
+    </>
   );
 }
 

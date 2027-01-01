@@ -18,6 +18,7 @@ export default function AdminDashboard() {
   const [allUsers, setAllUsers] = useState([]);
   const [overallStatus, setOverallStatus] = useState(null);
   const [fines, setFines] = useState([]);
+  const [dues, setDues] = useState(null);
 
   const showToast = (msg, success = true) => {
     setToast({ show: true, msg, success });
@@ -28,14 +29,16 @@ export default function AdminDashboard() {
     setLoading(true);
     setLoadError(false);
     try {
-      const [usersRes, overallRes, finesRes] = await Promise.all([
+      const [usersRes, overallRes, finesRes, duesRes] = await Promise.all([
         api.get('/users'),
         api.get('/sheets/overall-status'),
         api.get('/fines'),
+        api.get('/payments/my/dues'),
       ]);
       setAllUsers(usersRes.data || []);
       setOverallStatus(overallRes.data.data);
       setFines(finesRes.data || []);
+      setDues(duesRes.data);
     } catch (err) { setLoadError(true); console.error(err); }
     finally { setLoading(false); }
   };
@@ -67,7 +70,7 @@ export default function AdminDashboard() {
       )}
 
       <div className="shell py-8">
-        <DashboardHeader user={user} />
+        <DashboardHeader user={user} dues={tab !== 'my-payment' && dues} />
         <FundSummary data={overallStatus} />
         <DashboardTabs tabs={TABS} active={tab} onChange={setTab} />
         <div className="mt-6">
@@ -77,8 +80,8 @@ export default function AdminDashboard() {
           )}
           {tab === 'my-payment' && (
             <div className="panel p-5 max-w-md">
-              <h2 className="text-base font-bold text-ink mb-4">আমার মাসিক পেমেন্ট</h2>
-              <PaymentForm user={user} onSuccess={showToast} />
+              <h2 className="text-base font-bold text-ink mb-4">আমার পেমেন্ট</h2>
+              <PaymentForm dues={dues} onSuccess={(msg) => { showToast(msg); fetchAll(); }} />
             </div>
           )}
           {tab === 'fines' && (

@@ -34,14 +34,13 @@ export default function ProfilePage() {
     setLoading(true);
     setLoadError(false);
     try {
-      const [profileRes, totalPaidRes, duesRes, overallRes, usersRes, finesRes] = await Promise.all([
+      const [profileRes, totalPaidRes, duesRes, overallRes, usersRes] = await Promise.all([
         api.get('/auth/me'),
         ...(user.role === ROLES.SUPER_ADMIN ? [] : [
           api.get('/payments/my/total-paid'),
           api.get('/payments/my/dues'),
           api.get('/sheets/overall-status'),
           api.get('/users?view=shares'),
-          api.get('/fines/my/pending'),
         ]),
       ]);
       const profileData = profileRes.data.data;
@@ -49,7 +48,7 @@ export default function ProfilePage() {
       setForm({ name: profileData.name, phone: profileData.phone || '', nid: profileData.nid || '' });
       setTotalPaid(totalPaidRes?.data ?? null);
       setMyDues(duesRes?.data.data || []);
-      setPendingFines(finesRes?.data ?? []);
+      setPendingFines(duesRes?.data.fines ?? []);
       setOverallStatus(overallRes?.data.data ?? null);
       setAllUsers(usersRes?.data || []);
     } catch (err) { setLoadError(true); console.error(err); }

@@ -119,6 +119,7 @@ export default function FinanceDashboard({ role }) {
   const [overallStatus, setOverallStatus] = useState(null);
   const [salaries, setSalaries] = useState([]);
   const [fines, setFines] = useState([]);
+  const [dues, setDues] = useState(null);
 
   // Forms
   const [manualPayment, setManualPayment] = useState({
@@ -181,9 +182,10 @@ export default function FinanceDashboard({ role }) {
     setLoaded({});
     setFailedTab(null);
     try {
-      const [users, overall, payments, fines] = await Promise.all([
+      const [users, overall, payments, fines, myDues] = await Promise.all([
         api.get('/users'), api.get('/sheets/overall-status'),
         api.get('/payments?view=review'), api.get('/fines'),
+        isSuper ? null : api.get('/payments/my/dues'),
       ]);
       const history = payments.data.data || [];
       setAllUsers(users.data || []);
@@ -192,6 +194,7 @@ export default function FinanceDashboard({ role }) {
       setPendingPayments(history.filter(p => p.status === 'pending')
         .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt)));
       setFines(fines.data || []);
+      setDues(myDues?.data);
     } catch (err) {
       console.error(err);
       setLoadError(true);
@@ -436,7 +439,7 @@ const handlePaymentStatus = async (id, status) => {
       )}
 
       <div className="shell py-8">
-        <DashboardHeader user={user} />
+        <DashboardHeader user={user} dues={dues} />
         <FundSummary data={overallStatus} />
         <DashboardTabs tabs={TABS} active={tab} onChange={setTab} />
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-6">

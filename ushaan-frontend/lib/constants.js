@@ -12,6 +12,8 @@ export const ROLES = {
   MEMBER: 'member',
 };
 
+export const FUND_ROLES = [ROLES.MEMBER, ROLES.ADMIN, ROLES.GENERAL_SECRETARY, ROLES.ACCOUNTANT];
+
 export const ROLE_LABELS = {
   super_admin: 'সুপার অ্যাডমিন',
   admin: 'সভাপতি',

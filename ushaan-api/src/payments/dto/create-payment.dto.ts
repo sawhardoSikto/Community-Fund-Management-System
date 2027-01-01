@@ -1,4 +1,7 @@
 import {
+  ArrayUnique,
+  IsArray,
+  IsIn,
   IsInt,
   IsString,
   Min,
@@ -33,10 +36,14 @@ export class CreatePaymentDto {
   @IsOptional()
   note?: string;
 
-  @IsString()
+  @IsIn(['monthly', 'fine'])
   @IsOptional()
   type?: 'monthly' | 'fine';
 
   @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @IsInt({ each: true })
+  @IsPositive({ each: true })
   fineIds?: number[];
 }
