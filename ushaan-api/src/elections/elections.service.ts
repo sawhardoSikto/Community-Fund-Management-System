@@ -14,7 +14,7 @@ import type { ElectionDto, OpenElectionDto, VoteDto } from './dto/election.dto';
 import { Election, ElectionVoter } from './entities/election.entity';
 import type { Candidate, Position } from './entities/election.entity';
 
-const openingMessageSuffix =
+const legacyOpeningMessageSuffix =
   '” নির্বাচন শুরু হয়েছে। ভোট দিতে নির্বাচন মেনুতে যান।';
 
 function phase(election: Election, now: Date) {
@@ -93,7 +93,7 @@ export class ElectionsService implements OnModuleInit {
        )
        UPDATE notification n SET "electionId" = m.id
        FROM matches m WHERE n.id = m.alert AND n."electionId" IS NULL`,
-      [openingMessageSuffix],
+      [legacyOpeningMessageSuffix],
     );
   }
 
@@ -105,7 +105,7 @@ export class ElectionsService implements OnModuleInit {
     });
   }
 
-  // Dashboard polling needs only current elections and the viewer's own status.
+  // Live headers need participation totals, never the ballot or candidate counts.
   active(user: SessionUser) {
     return this.db
       .createQueryBuilder(Election, 'e')
@@ -117,14 +117,22 @@ export class ElectionsService implements OnModuleInit {
       )
       .select('e.id', 'id')
       .addSelect('e.title', 'title')
+      .addSelect('e.openedAt', 'openedAt')
       .addSelect('e.endsAt', 'endsAt')
+      .addSelect('e.electorate', 'electorate')
+      .addSelect('e.turnout', 'turnout')
+      .addSelect('jsonb_array_length(e.positions)', 'positionCount')
       .addSelect('v.userId IS NOT NULL', 'eligible')
       .addSelect('COALESCE(v.hasVoted, false)', 'hasVoted')
       .where('e.openedAt IS NOT NULL')
       .andWhere('(e.endsAt IS NULL OR e.endsAt > statement_timestamp())')
       .orderBy('e.id', 'DESC')
       .getRawMany<
-        Pick<Election, 'id' | 'title' | 'endsAt'> & {
+        Pick<
+          Election,
+          'id' | 'title' | 'openedAt' | 'endsAt' | 'electorate' | 'turnout'
+        > & {
+          positionCount: number;
           eligible: boolean;
           hasVoted: boolean;
         }
@@ -275,7 +283,7 @@ export class ElectionsService implements OnModuleInit {
         ElectionVoter,
         members.map(({ id: userId }) => ({ electionId: id, userId })),
       );
-      const message = '“' + election.title + openingMessageSuffix;
+      const message = `“${election.title}” নির্বাচন শুরু হয়েছে। নির্বাচন পেজে গোপনে ভোট দিন ও লাইভ ভোটের হার দেখুন।`;
       await manager.insert(
         Notification,
         members.map(({ id: userId }) => ({ userId, message, electionId: id })),

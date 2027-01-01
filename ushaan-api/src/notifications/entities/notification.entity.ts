@@ -1,6 +1,7 @@
 import {
   Index,
   Entity,
+  PrimaryColumn,
   PrimaryGeneratedColumn,
   Column,
   CreateDateColumn,
@@ -29,4 +30,14 @@ export class Notification {
 
   @CreateDateColumn()
   createdAt: Date;
+}
+
+// Monthly jobs need to know what was delivered even after an inbox is cleared.
+@Entity()
+export class NotificationDelivery {
+  @PrimaryColumn()
+  userId: number;
+
+  @PrimaryColumn()
+  eventKey: string;
 }

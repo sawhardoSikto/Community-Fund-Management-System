@@ -1,3 +1,6 @@
+export const labels = { open: 'ভোট চলছে', draft: 'খসড়া', closed: 'ফলাফল' };
+export const liveInterval = active => active ? 10000 : 30000;
+
 export const bn = value => value.toLocaleString('bn-BD', { maximumFractionDigits: 1 });
 
 const dhakaTime = new Intl.DateTimeFormat('bn-BD', {

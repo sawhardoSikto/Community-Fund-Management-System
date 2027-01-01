@@ -4,66 +4,11 @@ import { useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
-import { Bell, ChevronDown, LayoutDashboard, LogOut, Menu, UserRound, X } from 'lucide-react';
+import { ChevronDown, LayoutDashboard, LogOut, Menu, UserRound, X } from 'lucide-react';
 import { FUND_ROLES, ROLE_LABELS, dashboardPath, canManageProjects } from '@/lib/constants';
-import { useSession, useVisiblePoll } from '@/lib/session';
+import { useSession } from '@/lib/session';
 import UserAvatar from './UserAvatar';
-import api from '@/lib/api';
-
-function Notifications({ open, toggle, close }) {
-  const [items, setItems] = useState([]);
-  const unread = items.filter(n => !n.isRead).length;
-  useVisiblePoll(async signal => {
-    try {
-      const res = await api.get('/notifications/my', { signal });
-      setItems(res.data);
-    } catch (error) {
-      if (!signal.aborted) console.error(error);
-    }
-  }, 30000, true, true);
-
-  async function markRead() {
-    try {
-      await api.patch('/notifications/read-all');
-      setItems(prev => prev.map(n => ({ ...n, isRead: true })));
-    } catch (error) {
-      console.error(error);
-    }
-  }
-
-  return (
-    <div className="relative">
-      <button aria-label={`নোটিফিকেশন, ${unread}টি অপঠিত`} aria-expanded={open} className="icon-button" onClick={() => {
-        toggle();
-        if (!open && unread) markRead();
-      }}>
-        <Bell size={20} />
-        {unread > 0 && <span className="counter">{unread}</span>}
-      </button>
-      {open && (
-        <section className="popover-panel alerts-panel">
-          <div className="flex justify-between items-center px-4 py-3 border-b border-line">
-            <h2 className="font-bold">নোটিফিকেশন</h2>
-            <button className="icon-button" aria-label="নোটিফিকেশন বন্ধ করুন" onClick={close}><X size={17} /></button>
-          </div>
-          <div className="overflow-y-auto max-h-[60dvh] text-sm">
-            {!items.length && <p className="p-5 text-muted">কোনো নোটিফিকেশন নেই</p>}
-            {items.map(n => (
-              <button key={n.id} className="block w-full p-4 text-left border-b border-line hover:bg-mist" onClick={async () => {
-                if (n.isRead) return;
-                await api.patch(`/notifications/${n.id}/read`);
-                setItems(prev => prev.map(item => item.id === n.id ? { ...item, isRead: true } : item));
-              }}>
-                {n.message}
-                <span className="block mt-1 text-xs text-muted">{new Date(n.createdAt).toLocaleString('bn-BD')}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
-    </div>
-  );
-}
+import { NotificationBell } from './Notifications';
 
 export default function Navbar() {
   const user = useSession();
@@ -117,7 +62,7 @@ export default function Navbar() {
         <div className="flex items-center gap-2 sm:gap-4">
           {user ? (
             <>
-              <Notifications key={user.id} open={panel === 'alerts'} toggle={() => toggle('alerts')} close={close} />
+              <NotificationBell key={user.id} user={user} open={panel === 'alerts'} toggle={() => toggle('alerts')} close={close} />
               <div className="relative">
                 <button className="account" onClick={() => toggle('account')} aria-label="অ্যাকাউন্ট" aria-expanded={panel === 'account'}>
                   <UserAvatar user={user} className="size-9 rounded-full" />

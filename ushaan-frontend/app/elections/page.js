@@ -4,7 +4,7 @@ import { Suspense, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  BellOff, CheckCircle2, Clock3, LockKeyhole, Pencil, Play, Plus, RefreshCw, Square, Trash2, Vote,
+  BellOff, CheckCircle2, LockKeyhole, Pencil, Play, Plus, RefreshCw, Square, Trash2, Vote,
 } from 'lucide-react';
 import PageLoading, { LoadError } from '@/components/PageLoading';
 import api from '@/lib/api';
@@ -13,52 +13,10 @@ import { usePortalPage } from '@/lib/session';
 import Ballot from './Ballot';
 import ConfirmDialog from './ConfirmDialog';
 import ElectionForm from './ElectionForm';
-import { bn, when } from './shared';
+import ElectionHeader from './ElectionHeader';
+import { bn, labels, liveInterval } from './shared';
 
-const labels = { open: 'ভোট চলছে', draft: 'খসড়া', closed: 'ফলাফল' };
 const order = { open: 0, draft: 1, closed: 2 };
-
-function ElectionHeader({ election }) {
-  const { title, positions, status, turnout, electorate, openedAt, endsAt } = election;
-  const draft = status === 'draft';
-  const percent = electorate ? turnout / electorate * 100 : 0;
-  return (
-    <div className="flex flex-wrap gap-5 items-center justify-between rounded-2xl bg-pine text-white p-5 sm:p-7">
-      <div className="flex-1 min-w-[min(17rem,100%)]">
-        <div className="flex items-center gap-3 text-xs font-semibold">
-          <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1">
-            <span className={`size-2 rounded-full ${status === 'open' ? 'bg-emerald-300' : 'bg-amber-300'}`} />
-            {labels[status]}
-          </span>
-          <span className="text-mint">{bn(positions.length)}টি পদ</span>
-        </div>
-        <h2 className="text-2xl mt-3 font-bold">{title}</h2>
-        {draft ? <p className="mt-2 text-mint text-sm">শুধু আপনি এই খসড়া দেখতে পাচ্ছেন।</p> : (
-          <div className="mt-2 flex items-start gap-2 text-xs text-mint">
-            <Clock3 size={15} className="mt-0.5 shrink-0" />
-            <div>
-              <p>শুরু {when(openedAt)}</p>
-              {endsAt && <p>{status === 'closed' ? 'শেষ হয়েছে' : 'শেষ হবে'} {when(endsAt)}</p>}
-              <p className="opacity-80">বাংলাদেশ সময়</p>
-            </div>
-          </div>
-        )}
-      </div>
-      {!draft && (
-        <div className="w-full sm:w-56">
-          <div className="flex items-end justify-between gap-3">
-            <p className="text-sm text-mint">ভোট পড়েছে</p>
-            <strong className="text-2xl text-[#ffd480]">{bn(percent)}%</strong>
-          </div>
-          <div className="my-2 rounded-full bg-white/20 h-2 overflow-hidden">
-            <div className="bg-[#ffd480] h-full rounded-full" style={{ width: percent + '%' }} />
-          </div>
-          <p className="text-sm">{bn(electorate)} জনের মধ্যে {bn(turnout)} জন</p>
-        </div>
-      )}
-    </div>
-  );
-}
 
 function ElectionDetail({ election, manager, onEdit, onSaved }) {
   const [action, setAction] = useState(null);
@@ -125,7 +83,7 @@ function ElectionPortal({ user }) {
       const { data } = await api.get('/elections', { signal });
       return data.sort((a, b) => order[a.status] - order[b.status]);
     },
-    refetchInterval: 30000,
+    refetchInterval: query => liveInterval(query.state.data?.[0]?.status === 'open'),
     retry: false, gcTime: 0, networkMode: 'always',
   });
 

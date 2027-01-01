@@ -336,10 +336,11 @@ export class SheetsService implements OnModuleInit {
     await this.sheetRepo.save(sheet);
 
     const recipients = await this.usersService.findRecipients();
-    await this.notificationsService.notifyMany(
+    await this.notificationsService.notifyMonthly(
       recipients.map((user) => user.id),
-      `${sheet.month}/${sheet.year} মাসের শীট প্রকাশ করা হয়েছে।`,
-      true,
+      'sheet',
+      sheet.month,
+      sheet.year,
     );
 
     return { message: 'Sheet published successfully', data: sheet };

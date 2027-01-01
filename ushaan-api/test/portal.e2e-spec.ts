@@ -4,6 +4,7 @@ import { DataSource } from 'typeorm';
 import { ElectionsService } from '../src/elections/elections.service';
 import { ElectionVoter } from '../src/elections/entities/election.entity';
 import { Notification } from '../src/notifications/entities/notification.entity';
+import { NotificationsService } from '../src/notifications/notifications.service';
 import { UsersService } from '../src/users/users.service';
 import request from 'supertest';
 import { App } from 'supertest/types';
@@ -29,6 +30,14 @@ integration('portal on isolated PostgreSQL', () => {
     email: name + '@example.com',
     password: 'test1234',
   });
+
+  const register = async (name: string) => {
+    const response = await request(server)
+      .post('/auth/register')
+      .send({ name, ...credentials(name) })
+      .expect(201);
+    return (response.body as { data: { id: number } }).data.id;
+  };
 
   async function login(name: string) {
     const response = await request(server)
@@ -78,13 +87,6 @@ integration('portal on isolated PostgreSQL', () => {
     // Share one loopback port across requests, including concurrent votes.
     await app.listen(0, '127.0.0.1');
     server = app.getHttpServer();
-    const register = async (name: string) => {
-      const response = await request(server)
-        .post('/auth/register')
-        .send({ name, ...credentials(name) })
-        .expect(201);
-      return (response.body as { data: { id: number } }).data.id;
-    };
     await register('admin');
     admin = await login('admin');
     staff = await register('accountant');
@@ -927,6 +929,140 @@ integration('portal on isolated PostgreSQL', () => {
       expect(log.text).not.toMatch(/email|password|nid|token|auth\/login/);
     });
 
+    describe('notifications', () => {
+      const get = (token: string, path: string) =>
+        request(server)
+          .get('/notifications/' + path)
+          .set('Authorization', token);
+      const remove = (token: string, path: string) =>
+        request(server)
+          .delete('/notifications/' + path)
+          .set('Authorization', token);
+
+      it('lets members read only their own notifications and never delete them', async () => {
+        const repo = app.get(DataSource).getRepository(Notification);
+        const [other, payment, project] = await repo.save([
+          { userId: staff, message: 'Project' },
+          { userId, message: 'Payment' },
+          { userId, message: 'Project' },
+        ]);
+        await request(server).delete('/notifications/all').expect(401);
+        await remove(member, 'my/' + payment.id).expect(404);
+        await remove(member, 'my?throughId=' + project.id).expect(404);
+        const read = (id: number) =>
+          request(server)
+            .patch('/notifications/' + id + '/read')
+            .set('Authorization', member);
+        await read(other.id).expect(404);
+        await read(payment.id).expect(200);
+        const inbox = await get(member, 'my')
+          .expect('Cache-Control', 'private, no-store')
+          .expect(200);
+        const items = inbox.body as Notification[];
+        expect(items.every((item) => item.userId === userId)).toBe(true);
+        expect(items).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ id: payment.id, isRead: true }),
+            expect.objectContaining({ id: project.id, isRead: false }),
+          ]),
+        );
+        await request(server)
+          .patch('/notifications/read-all')
+          .set('Authorization', member)
+          .expect(200);
+        expect(await repo.existsBy({ id: project.id, isRead: true })).toBe(
+          true,
+        );
+        expect(await repo.existsBy({ id: other.id, isRead: false })).toBe(true);
+      });
+
+      it('keeps monthly alerts from returning after the super admin deletes them', async () => {
+        const service = app.get(NotificationsService);
+        const repo = app.get(DataSource).getRepository(Notification);
+        const old = await repo.save({
+          userId,
+          message:
+            '1/2026 মাসের পেমেন্ট এখনও জমা হয়নি। অনুগ্রহ করে দ্রুত জমা দিন।',
+        });
+        await service.onModuleInit();
+        await remove(root, 'all/' + old.id).expect(200);
+        const remind = () =>
+          service.notifyMonthly([userId, staff], 'reminder', 1, 2026);
+        await Promise.all([remind(), remind()]);
+        const sent = await repo.findBy({ message: old.message });
+        expect(sent).toEqual([expect.objectContaining({ userId: staff })]);
+        await remove(root, 'all?throughId=' + sent[0].id).expect(200);
+        await remind();
+        expect(await repo.count()).toBe(0);
+        await service.notifyMonthly([userId], 'sheet', 1, 2026);
+        await service.notifyMonthly([userId], 'reminder', 2, 2026);
+        expect(await repo.countBy({ userId })).toBe(2);
+      });
+
+      it('only allows the super admin to review and delete across inboxes', async () => {
+        const repo = app.get(DataSource).getRepository(Notification);
+        const rows = await repo.save(
+          Array.from({ length: 31 }, (_, i) => ({
+            userId: i % 2 ? userId : staff,
+            message: 'Payment ' + i,
+          })),
+        );
+        const latest = rows[30].id;
+        const secretaryId = await register('alerts-secretary');
+        try {
+          await app.get(UsersService).update(secretaryId, {
+            isApproved: true,
+            role: 'general_secretary',
+          });
+          const secretary = await login('alerts-secretary');
+          for (const token of [member, admin, accountant, secretary]) {
+            await get(token, 'all').expect(403);
+            await remove(token, 'all/' + latest).expect(403);
+            await remove(token, 'all?throughId=' + latest).expect(403);
+          }
+        } finally {
+          await request(server)
+            .delete('/users/' + secretaryId)
+            .set('Authorization', root)
+            .expect(200);
+        }
+        const first = await get(root, 'all').expect(200);
+        const { items, next } = first.body as {
+          items: Notification[];
+          next: number;
+        };
+        expect(items).toHaveLength(30);
+        expect(items[0]).toMatchObject({ id: latest, userId: staff });
+        expect(next).toBe(rows[1].id);
+        const page = await get(root, 'all?before=' + next).expect(200);
+        expect((page.body as { items: Notification[] }).items[0].id).toBe(
+          rows[0].id,
+        );
+        await remove(root, 'all/' + latest).expect(200);
+        expect(await repo.existsBy({ id: latest })).toBe(false);
+        expect(await repo.existsBy({ id: rows[29].id })).toBe(true);
+        await remove(root, 'all').expect(400);
+        const incoming = await repo.save({ userId, message: 'New reminder' });
+        await remove(root, 'all?throughId=' + latest).expect(200);
+        expect(await repo.find()).toEqual([
+          expect.objectContaining({ id: incoming.id }),
+        ]);
+        const log = await request(server)
+          .get('/audit')
+          .set('Authorization', root);
+        expect(log.body).toContainEqual(
+          expect.objectContaining({
+            action: 'DELETE /notifications/all/:id',
+            targetId: latest,
+          }),
+        );
+        expect(log.body).toContainEqual(
+          expect.objectContaining({ action: 'DELETE /notifications/all' }),
+        );
+        expect(log.text).not.toContain('/notifications/my');
+      });
+    });
+
     describe('committee elections', () => {
       const get = (token: string, url = '/elections') =>
         request(server).get(url).set('Authorization', token);
@@ -952,21 +1088,13 @@ integration('portal on isolated PostgreSQL', () => {
         { position: 'সভাপতি', candidateId: president },
         { position: 'সম্পাদক', candidateId: secretary },
       ];
-      const registerMember = async (name: string) => {
-        const registered = await request(server)
-          .post('/auth/register')
-          .send({ name, ...credentials(name) })
-          .expect(201);
-        return (registered.body as { data: { id: number } }).data.id;
-      };
-
       it('keeps drafts and management private, validates nominees and freezes the electorate', async () => {
         await request(server).get('/elections').expect(401);
         for (const token of [admin, accountant, member]) {
           await get(token, '/elections/candidates').expect(403);
           await post(token, '/elections', draft()).expect(403);
         }
-        const lateId = await registerMember('late');
+        const lateId = await register('late');
         const nominees = await get(root, '/elections/candidates').expect(200);
         expect(nominees.body).toHaveLength(3);
         expect(nominees.text).not.toMatch(/email|phone|super_admin|late/);
@@ -1039,7 +1167,7 @@ integration('portal on isolated PostgreSQL', () => {
       });
 
       it('counts one anonymous ballot per member under concurrency and only reveals final results', async () => {
-        const secretaryId = await registerMember('secretary');
+        const secretaryId = await register('secretary');
         await request(server)
           .patch('/users/' + secretaryId)
           .set('Authorization', root)
@@ -1145,7 +1273,7 @@ integration('portal on isolated PostgreSQL', () => {
         await remove(root, url).expect(200);
       });
 
-      it('shows only ongoing elections and the current viewer’s voting status on the dashboard', async () => {
+      it('shows live turnout and the viewer’s status without ballots on the dashboard', async () => {
         const active = '/elections/active';
         await request(server).get(active).expect(401);
         const first = await create('প্রথম নির্বাচন');
@@ -1154,6 +1282,13 @@ integration('portal on isolated PostgreSQL', () => {
         await post(root, first + '/open').expect(201);
         const endsAt = new Date(Date.now() + 60000).toISOString();
         await post(root, second + '/open', { endsAt }).expect(201);
+        const [later, earlier] = (await get(member)).body as {
+          openedAt: string;
+        }[];
+        expect((await get(member, active)).body).toMatchObject([
+          { turnout: 0 },
+          { turnout: 0 },
+        ]);
         await post(member, first + '/vote', {
           choices: choices(userId, null),
         }).expect(201);
@@ -1162,14 +1297,22 @@ integration('portal on isolated PostgreSQL', () => {
           {
             id: Number(second.split('/').pop()),
             title: 'দ্বিতীয় নির্বাচন',
+            openedAt: later.openedAt,
             endsAt,
+            positionCount: 2,
+            electorate: 4,
+            turnout: 0,
             eligible: true,
             hasVoted: false,
           },
           {
             id: Number(first.split('/').pop()),
             title: 'প্রথম নির্বাচন',
+            openedAt: earlier.openedAt,
             endsAt: null,
+            positionCount: 2,
+            electorate: 4,
+            turnout: 1,
             eligible: true,
             hasVoted: true,
           },
@@ -1271,6 +1414,14 @@ integration('portal on isolated PostgreSQL', () => {
         const alerts = data.getRepository(Notification);
         const copies = (electionId: number) =>
           alerts.find({ where: { electionId }, order: { id: 'ASC' } });
+        expect((await copies(ids[0]))[0].message).toContain('গোপনে ভোট দিন');
+        await data.query(
+          'UPDATE notification SET message = $2 WHERE "electionId" = ANY($1)',
+          [
+            ids,
+            `“${title}” নির্বাচন শুরু হয়েছে। ভোট দিতে নির্বাচন মেনুতে যান।`,
+          ],
+        );
         const originals = await Promise.all(ids.map(copies));
         await data.query(
           'UPDATE notification SET "electionId" = NULL WHERE "electionId" = ANY($1)',

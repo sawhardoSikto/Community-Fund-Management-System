@@ -15,10 +15,10 @@ export default function RootLayout({ children }) {
     <html lang="bn" data-theme="light">
       <body className="min-h-dvh flex flex-col">
         <a className="skip" href="#content">মূল অংশে যান</a>
-        <Navbar />
-        <main id="content" className="flex-1">
-          <ListProvider>{children}</ListProvider>
-        </main>
+        <ListProvider>
+          <Navbar />
+          <main id="content" className="flex-1">{children}</main>
+        </ListProvider>
         <footer className="print:hidden border-t border-line">
           <div className="shell flex flex-wrap justify-between gap-2 py-6 text-sm text-muted">
             <p>© {new Date().getFullYear()} ঊষাণ। সর্বস্বত্ব সংরক্ষিত।</p>

@@ -40,7 +40,11 @@ export class PaymentReminderService {
     const recipients = users
       .filter((user) => user.monthlyAmount > 0 && !paid.has(user.id))
       .map((user) => user.id);
-    const message = `${currentMonth}/${currentYear} মাসের পেমেন্ট এখনও জমা হয়নি। অনুগ্রহ করে দ্রুত জমা দিন।`;
-    await this.notificationsService.notifyMany(recipients, message, true);
+    await this.notificationsService.notifyMonthly(
+      recipients,
+      'reminder',
+      currentMonth,
+      currentYear,
+    );
   }
 }

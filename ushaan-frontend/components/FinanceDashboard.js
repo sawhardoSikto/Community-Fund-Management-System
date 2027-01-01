@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { DashboardHeader, FundSummary, DashboardTabs, DashboardLinks } from '@/components/Dashboard';
 import Fines from './Fines';
 import ActivityLog from './ActivityLog';
+import { NotificationManager } from './Notifications';
 import MemberManagement from './MemberManagement';
 import DangerZone from './DangerZone';
 import PageLoading, { LoadError } from '@/components/PageLoading';
@@ -394,7 +395,10 @@ const handlePaymentStatus = async (id, status) => {
     { key: 'fines', label: 'জরিমানা', count: fines.filter(f => f.status === 'pending').length },
     { key: 'expenses', label: 'খরচ' },
     { key: 'settings', label: 'সেটিংস' },
-    ...(isSuper ? [{ key: 'audit', label: 'কার্যকলাপ' }] : []),
+    ...(isSuper ? [
+      { key: 'notifications', label: 'নোটিফিকেশন' },
+      { key: 'audit', label: 'কার্যকলাপ' },
+    ] : []),
   ];
 
   return (
@@ -445,6 +449,7 @@ const handlePaymentStatus = async (id, status) => {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-6">
           <div className="lg:col-span-2 min-w-0 space-y-6">
             {isSuper && tab === 'audit' && <ActivityLog users={[...allUsers, user]} />}
+            {isSuper && tab === 'notifications' && <NotificationManager user={user} users={[...allUsers, user]} />}
             {isSuper && tab === 'members' && (
               <MemberManagement allUsers={allUsers} user={user} refresh={fetchAll} showToast={showToast} />
             )}
