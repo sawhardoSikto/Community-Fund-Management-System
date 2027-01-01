@@ -2,7 +2,7 @@ import Link from 'next/link';
 import {
   ArrowRight, Banknote, BriefcaseBusiness, ChartNoAxesCombined, CircleDollarSign, ClipboardPenLine,
   FileSpreadsheet, FolderKanban, HandCoins, Landmark, LayoutDashboard, ReceiptText,
-  ChevronRight, History, Settings, TrendingUp, UsersRound, Wallet, WalletCards,
+  ChevronRight, History, Settings, TrendingUp, UsersRound, Vote, Wallet, WalletCards,
 } from 'lucide-react';
 import NoticeBoard from './NoticeBoard';
 import { ROLE_LABELS } from '@/lib/constants';
@@ -115,6 +115,7 @@ export function DashboardLinks({ showProjects = true }) {
   const links = [
     ...(showProjects ? [['/projects', 'প্রজেক্টসমূহ', FolderKanban]] : []),
     ['/dashboard/dues', 'বকেয়া তালিকা', ReceiptText],
+    ['/elections', 'কমিটি নির্বাচন', Vote],
   ];
   return (
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">

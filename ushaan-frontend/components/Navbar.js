@@ -84,6 +84,7 @@ export default function Navbar() {
     ...(user.role === 'member' ? [['/dashboard/member/pay-bill', 'পেমেন্ট করুন']] : []),
     ...(FUND_ROLES.includes(user.role) ? [['/dashboard/member/payment-history', 'পেমেন্ট ইতিহাস']] : []),
     ...(canManageProjects(user.role) ? [['/projects', 'প্রজেক্ট']] : []),
+    ['/elections', 'নির্বাচন'],
     ['/members', 'সদস্য'],
   ] : [['/', 'হোম'], ['/#services', 'কার্যক্রম'], ['/members', 'সদস্য তালিকা']];
 

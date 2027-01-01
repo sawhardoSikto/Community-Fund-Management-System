@@ -21,6 +21,7 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { NoticesModule } from './notices/notices.module';
 import { FinesModule } from './fines/fines.module';
 import { ReportsModule } from './reports/reports.module';
+import { ElectionsModule } from './elections/elections.module';
 
 @Module({
   imports: [
@@ -61,6 +62,7 @@ import { ReportsModule } from './reports/reports.module';
     NoticesModule,
     FinesModule,
     ReportsModule,
+    ElectionsModule,
   ],
   controllers: [HealthController, AuditController],
   providers: [

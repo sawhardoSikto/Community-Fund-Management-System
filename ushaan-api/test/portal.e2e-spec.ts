@@ -922,5 +922,262 @@ integration('portal on isolated PostgreSQL', () => {
       );
       expect(log.text).not.toMatch(/email|password|nid|token|auth\/login/);
     });
+
+    describe('committee elections', () => {
+      const get = (token: string, url = '/elections') =>
+        request(server).get(url).set('Authorization', token);
+      const post = (token: string, url: string, data: object = {}) =>
+        request(server).post(url).set('Authorization', token).send(data);
+      const draft = () => ({
+        title: 'বার্ষিক নির্বাচন',
+        positions: [
+          { name: 'সভাপতি', candidateIds: [userId, staff] },
+          { name: 'সম্পাদক', candidateIds: [staff] },
+        ],
+      });
+      const create = async () => {
+        const created = await post(root, '/elections', draft()).expect(201);
+        return '/elections/' + (created.body as { id: number }).id;
+      };
+      const choices = (president: number, secretary: number | null) => [
+        { position: 'সভাপতি', candidateId: president },
+        { position: 'সম্পাদক', candidateId: secretary },
+      ];
+      const registerMember = async (name: string) => {
+        const registered = await request(server)
+          .post('/auth/register')
+          .send({ name, ...credentials(name) })
+          .expect(201);
+        return (registered.body as { data: { id: number } }).data.id;
+      };
+
+      it('keeps drafts and management private, validates nominees and freezes the electorate', async () => {
+        await request(server).get('/elections').expect(401);
+        for (const token of [admin, accountant, member]) {
+          await get(token, '/elections/candidates').expect(403);
+          await post(token, '/elections', draft()).expect(403);
+        }
+        const lateId = await registerMember('late');
+        const nominees = await get(root, '/elections/candidates').expect(200);
+        expect(nominees.body).toHaveLength(3);
+        expect(nominees.text).not.toMatch(/email|phone|super_admin|late/);
+        for (const candidateIds of [
+          [],
+          [userId, userId],
+          [ownerId],
+          [lateId],
+        ]) {
+          await post(root, '/elections', {
+            title: 'A',
+            positions: [{ name: 'A', candidateIds }],
+          }).expect(400);
+        }
+        const position = draft().positions[0];
+        await post(root, '/elections', {
+          title: 'A',
+          positions: [position, { ...position, name: ' সভাপতি ' }],
+        }).expect(400);
+        const url = await create();
+        await get(member).expect(200, []);
+        await request(server)
+          .patch(url)
+          .set('Authorization', root)
+          .send({ ...draft(), title: 'Edited' })
+          .expect(200);
+        await post(member, url + '/vote', {
+          choices: choices(userId, null),
+        }).expect(409);
+        await post(admin, url + '/open').expect(403);
+        await post(root, url + '/open', {
+          endsAt: '2000-01-01T00:00:00Z',
+        }).expect(400);
+        await post(root, url + '/open').expect(201);
+        await request(server)
+          .patch(url)
+          .set('Authorization', root)
+          .send(draft())
+          .expect(409);
+        await request(server)
+          .delete(url)
+          .set('Authorization', root)
+          .expect(409);
+        await request(server)
+          .patch('/users/' + lateId)
+          .set('Authorization', root)
+          .send({ isApproved: true })
+          .expect(200);
+        const late = await login('late');
+        expect((await get(late)).body).toMatchObject([
+          { title: 'Edited', eligible: false, electorate: 3 },
+        ]);
+        await post(late, url + '/vote', {
+          choices: choices(userId, null),
+        }).expect(403);
+        await request(server)
+          .delete('/users/' + lateId)
+          .set('Authorization', root)
+          .expect(200);
+        await post(root, url + '/close').expect(201);
+        expect((await get(member)).body).toMatchObject([
+          {
+            status: 'closed',
+            turnout: 0,
+            positions: [{ winnerIds: [] }, { winnerIds: [] }],
+          },
+        ]);
+      });
+
+      it('counts one anonymous ballot per member under concurrency and only reveals final results', async () => {
+        const secretaryId = await registerMember('secretary');
+        await request(server)
+          .patch('/users/' + secretaryId)
+          .set('Authorization', root)
+          .send({ isApproved: true, role: 'general_secretary' })
+          .expect(200);
+        const url = await create();
+        const vote = (token: string, items: object[]) =>
+          post(token, url + '/vote', { choices: items });
+        const first = choices(userId, staff);
+        const second = choices(staff, null);
+        await post(root, url + '/open').expect(201);
+        await post(root, url + '/open').expect(409);
+        await post(admin, url + '/close').expect(403);
+        await vote(root, first).expect(403);
+        for (const invalid of [
+          first.slice(0, 1),
+          [first[0], first[0]],
+          choices(userId, userId),
+          [first[0], { position: 'সম্পাদক' }],
+          [first[0], { ...first[1], position: 'Unknown' }],
+        ]) {
+          await vote(member, invalid).expect(400);
+        }
+        const attempts = await Promise.all([
+          vote(member, first),
+          vote(member, second),
+        ]);
+        expect(attempts.map((r) => r.status).sort()).toEqual([201, 409]);
+        expect(attempts.find((r) => r.status === 201)?.body).toEqual({
+          hasVoted: true,
+        });
+        const other = attempts[0].status === 201 ? second : first;
+        const secretary = await login('secretary');
+        await Promise.all([
+          vote(accountant, other).expect(201),
+          vote(admin, first).expect(201),
+          vote(secretary, second).expect(201),
+        ]);
+        for (const token of [root, member]) {
+          const list = await get(token)
+            .expect(200)
+            .expect('Cache-Control', 'private, no-store');
+          const [open] = list.body as object[];
+          expect(open).toMatchObject({
+            status: 'open',
+            turnout: 4,
+            hasVoted: token === member,
+          });
+          expect(JSON.stringify(open)).not.toMatch(
+            /tallies|votes|choices|winnerIds|abstentions|userId|viewer/,
+          );
+        }
+        await post(root, url + '/close').expect(201);
+        await vote(member, first).expect(409);
+        await post(root, url + '/open').expect(409);
+        expect(((await get(member)).body as object[])[0]).toMatchObject({
+          status: 'closed',
+          electorate: 4,
+          turnout: 4,
+          positions: [
+            {
+              winnerIds: [userId, staff],
+              candidates: [{ votes: 2 }, { votes: 2 }],
+              abstentions: 0,
+            },
+            { winnerIds: [staff], candidates: [{ votes: 2 }], abstentions: 2 },
+          ],
+        });
+        const log = await get(root, '/audit');
+        expect(log.text).toContain('POST /elections/:id/open');
+        expect(log.text).not.toContain('/vote');
+        const participation: object[] = await app
+          .get(DataSource)
+          .query('SELECT * FROM election_voter');
+        for (const row of participation) {
+          expect(Object.keys(row).sort()).toEqual([
+            'electionId',
+            'hasVoted',
+            'userId',
+          ]);
+        }
+      });
+
+      it('enforces the optional voting deadline even without an explicit close request', async () => {
+        const url = await create();
+        await post(root, url + '/open', {
+          endsAt: new Date(Date.now() + 60000).toISOString(),
+        }).expect(201);
+        await app
+          .get(DataSource)
+          .query('UPDATE election SET "endsAt" = now() WHERE id = $1', [
+            url.split('/').pop(),
+          ]);
+        await post(member, url + '/vote', {
+          choices: choices(staff, null),
+        }).expect(409);
+        expect(((await get(member)).body as object[])[0]).toMatchObject({
+          status: 'closed',
+          turnout: 0,
+        });
+      });
+
+      it('rechecks suspended nominees on opening and only deletes unpublished drafts', async () => {
+        const url = await create();
+        const users = app.get(UsersService);
+        await users.update(staff, { isSuspended: true });
+        try {
+          await post(root, url + '/open').expect(400);
+          const nominees = await get(root, '/elections/candidates').expect(200);
+          expect(nominees.body).not.toContainEqual(
+            expect.objectContaining({ id: staff }),
+          );
+          await request(server)
+            .delete(url)
+            .set('Authorization', admin)
+            .expect(403);
+          await request(server)
+            .delete(url)
+            .set('Authorization', root)
+            .expect(200);
+          await post(root, url + '/open').expect(404);
+        } finally {
+          await users.update(staff, { isSuspended: false });
+        }
+      });
+
+      it('never changes a published result when closing and voting race', async () => {
+        const url = await create();
+        await post(root, url + '/open').expect(201);
+        const [vote] = await Promise.all([
+          post(member, url + '/vote', { choices: choices(staff, null) }),
+          post(root, url + '/close').expect(201),
+        ]);
+        expect([201, 409]).toContain(vote.status);
+        const count = vote.status === 201 ? 1 : 0;
+        const [published] = (await get(member)).body as object[];
+        expect(published).toMatchObject({
+          status: 'closed',
+          turnout: count,
+          positions: [
+            { candidates: [{ votes: 0 }, { votes: count }] },
+            { abstentions: count },
+          ],
+        });
+        await post(accountant, url + '/vote', {
+          choices: choices(userId, staff),
+        }).expect(409);
+        expect(((await get(member)).body as object[])[0]).toEqual(published);
+      });
+    });
   });
 });

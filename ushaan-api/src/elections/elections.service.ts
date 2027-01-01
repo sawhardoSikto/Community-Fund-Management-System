@@ -1,0 +1,267 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { DataSource, EntityManager, In } from 'typeorm';
+import type { SessionUser } from '../auth/authenticated-request';
+import { Notification } from '../notifications/entities/notification.entity';
+import { FUND_ROLES, SUPER_ADMIN, User } from '../users/entities/user.entity';
+import type { ElectionDto, OpenElectionDto, VoteDto } from './dto/election.dto';
+import { Election, ElectionVoter } from './entities/election.entity';
+import type { Candidate, Position } from './entities/election.entity';
+
+function phase(election: Election, now: Date) {
+  if (!election.openedAt) return 'draft';
+  return election.endsAt && election.endsAt <= now ? 'closed' : 'open';
+}
+
+function results(election: Election) {
+  return election.positions.map(({ name, candidates }, index) => {
+    const counts = election.tallies[index];
+    const highest = Math.max(...counts);
+    const leaders = candidates.filter(
+      (_, i) => highest > 0 && counts[i] === highest,
+    );
+    return {
+      name,
+      candidates: candidates.map((candidate, i) => ({
+        ...candidate,
+        votes: counts[i],
+      })),
+      abstentions: election.turnout - counts.reduce((sum, n) => sum + n, 0),
+      winnerIds: leaders.map((candidate) => candidate.id),
+    };
+  });
+}
+
+function ballot(
+  positions: ElectionDto['positions'],
+  members: Candidate[],
+): Position[] {
+  const eligible = new Map(members.map((member) => [member.id, member]));
+  const names = new Set<string>();
+  return positions.map(({ name, candidateIds }) => {
+    const label = name.trim().replace(/\s+/g, ' ');
+    const key = label.normalize().toLowerCase();
+    if (names.has(key))
+      throw new BadRequestException('একই পদ একাধিকবার দেওয়া যাবে না।');
+    names.add(key);
+    return {
+      name: label,
+      candidates: candidateIds.map((id) => {
+        const member = eligible.get(id);
+        if (!member)
+          throw new BadRequestException(
+            'প্রার্থী হিসেবে শুধু সক্রিয় ও অনুমোদিত সদস্যদের বাছাই করুন।',
+          );
+        return { id, name: member.name, photoUrl: member.photoUrl };
+      }),
+    };
+  });
+}
+
+@Injectable()
+export class ElectionsService {
+  constructor(private readonly db: DataSource) {}
+
+  candidates(manager = this.db.manager) {
+    return manager.find(User, {
+      where: { role: In(FUND_ROLES), isApproved: true, isSuspended: false },
+      select: { id: true, name: true, photoUrl: true, role: true },
+      order: { name: 'ASC', id: 'ASC' },
+    });
+  }
+
+  async list(user: SessionUser) {
+    const query = this.db
+      .createQueryBuilder(Election, 'e')
+      .leftJoinAndMapOne(
+        'e.viewer',
+        ElectionVoter,
+        'v',
+        'v.electionId = e.id AND v.userId = :viewer',
+        { viewer: user.id },
+      )
+      .addSelect('e.tallies')
+      .orderBy('e.id', 'DESC');
+    if (user.role !== SUPER_ADMIN) query.where('e.openedAt IS NOT NULL');
+
+    // Wait for a ballot admitted just before the deadline to commit before
+    // publishing the final count. All API instances use the database clock.
+    const { entities: elections, raw } = await query
+      .addSelect('statement_timestamp()', 'asOf')
+      .useTransaction(true)
+      .setLock('pessimistic_read', undefined, ['e'])
+      .getRawAndEntities<{ asOf: Date }>();
+    return elections.map((election) => {
+      const { id, title, openedAt, endsAt, electorate, turnout, viewer } =
+        election;
+      const status = phase(election, raw[0].asOf);
+      return {
+        id,
+        title,
+        status,
+        openedAt,
+        endsAt,
+        electorate,
+        turnout,
+        eligible: !!viewer,
+        hasVoted: viewer?.hasVoted ?? false,
+        positions: status === 'closed' ? results(election) : election.positions,
+      };
+    });
+  }
+
+  // Serialize all changes to the same election, including closing vs. voting.
+  // Check the time only after acquiring the lock, even for queued submissions.
+  private change<T>(
+    id: number,
+    expected: 'draft' | 'open',
+    operation: (
+      manager: EntityManager,
+      election: Election,
+      now: Date,
+    ) => Promise<T>,
+  ) {
+    return this.db.transaction(async (manager) => {
+      const election = await manager
+        .createQueryBuilder(Election, 'e')
+        .addSelect('e.tallies')
+        .where('e.id = :id', { id })
+        .setLock('pessimistic_write')
+        .getOne();
+      if (!election) throw new NotFoundException('নির্বাচন পাওয়া যায়নি।');
+      const [{ now }] = await manager.query<{ now: Date }[]>(
+        'SELECT clock_timestamp() AS now',
+      );
+      if (phase(election, now) !== expected) {
+        throw new ConflictException(
+          expected === 'draft'
+            ? 'ভোট শুরু হলে খসড়া পরিবর্তন করা যায় না।'
+            : 'এই নির্বাচনে এখন ভোট গ্রহণ চলছে না।',
+        );
+      }
+      return operation(manager, election, now);
+    });
+  }
+
+  async saveDraft(dto: ElectionDto, id?: number) {
+    const data = {
+      title: dto.title.trim(),
+      positions: ballot(dto.positions, await this.candidates()),
+    };
+    if (id === undefined) {
+      const created = await this.db.getRepository(Election).save(data);
+      return { id: created.id };
+    }
+    return this.change(id, 'draft', async (manager) => {
+      await manager.update(Election, id, data);
+      return { id };
+    });
+  }
+
+  removeDraft(id: number) {
+    return this.change(id, 'draft', async (manager) => {
+      await manager.delete(Election, id);
+      return { id };
+    });
+  }
+
+  open(id: number, dto: OpenElectionDto) {
+    return this.change(id, 'draft', async (manager, election, now) => {
+      const endsAt = dto.endsAt ? new Date(dto.endsAt) : null;
+      if (endsAt && !(endsAt > now))
+        throw new BadRequestException('ভোট শেষের সময় ভবিষ্যতের হতে হবে।');
+      const members = await this.candidates(manager);
+      // Recheck eligibility and freeze names and photos at opening.
+      const positions = ballot(
+        election.positions.map(({ name, candidates }) => ({
+          name,
+          candidateIds: candidates.map((candidate) => candidate.id),
+        })),
+        members,
+      );
+      await manager.update(Election, id, {
+        openedAt: now,
+        endsAt,
+        positions,
+        electorate: members.length,
+        tallies: positions.map(({ candidates }) => candidates.map(() => 0)),
+      });
+      await manager.insert(
+        ElectionVoter,
+        members.map(({ id: userId }) => ({ electionId: id, userId })),
+      );
+      const message =
+        '“' +
+        election.title +
+        '” নির্বাচন শুরু হয়েছে। ভোট দিতে নির্বাচন মেনুতে যান।';
+      await manager.insert(
+        Notification,
+        members.map(({ id: userId }) => ({ userId, message })),
+      );
+      return { id };
+    });
+  }
+
+  close(id: number) {
+    return this.change(id, 'open', async (manager, _, now) => {
+      await manager.update(Election, id, { endsAt: now });
+      return { id };
+    });
+  }
+
+  vote(id: number, dto: VoteDto, user: SessionUser) {
+    if (!FUND_ROLES.includes(user.role))
+      throw new ForbiddenException('শুধু তহবিলের সদস্যরা ভোট দিতে পারবেন।');
+    return this.change(id, 'open', async (manager, election) => {
+      const voter = await manager.findOneBy(ElectionVoter, {
+        electionId: id,
+        userId: user.id,
+      });
+      if (!voter)
+        throw new ForbiddenException(
+          'এই নির্বাচনের ভোটার তালিকায় আপনার নাম নেই।',
+        );
+      if (voter.hasVoted)
+        throw new ConflictException('আপনার ভোট আগেই জমা হয়েছে।');
+
+      const choices = new Map(
+        dto.choices.map((item) => [item.position, item.candidateId]),
+      );
+      if (
+        choices.size !== election.positions.length ||
+        choices.size !== dto.choices.length
+      ) {
+        throw new BadRequestException(
+          'প্রতি পদের জন্য একবার করে সিদ্ধান্ত দিন।',
+        );
+      }
+      election.positions.forEach(({ name, candidates }, index) => {
+        const candidateId = choices.get(name);
+        if (candidateId === null) return;
+        const selected = candidates.findIndex(
+          (candidate) => candidate.id === candidateId,
+        );
+        if (selected < 0)
+          throw new BadRequestException('সঠিক পদ ও প্রার্থী বাছাই করুন।');
+        election.tallies[index][selected]++;
+      });
+
+      // Persist only aggregate counters and a separate, untimed participation flag.
+      await manager.update(Election, id, {
+        turnout: election.turnout + 1,
+        tallies: election.tallies,
+      });
+      await manager.update(
+        ElectionVoter,
+        { electionId: id, userId: user.id },
+        { hasVoted: true },
+      );
+      return { hasVoted: true };
+    });
+  }
+}
