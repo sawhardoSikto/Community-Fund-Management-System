@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   ArrowRight, Bell, BriefcaseBusiness, ChartNoAxesCombined, CheckCircle2, CircleDollarSign,
   FileSpreadsheet, FolderKanban, HandCoins, Landmark, LayoutDashboard, ReceiptText,
-  ChevronRight, History, Settings, TrendingUp, UsersRound, Vote, Wallet, WalletCards,
+  ChevronRight, History, Settings, TrendingUp, UsersRound, Wallet, WalletCards,
 } from 'lucide-react';
 import NoticeBoard from './NoticeBoard';
 import api from '@/lib/api';
@@ -149,10 +149,9 @@ export function DashboardLinks({ showProjects = true }) {
   const links = [
     ...(showProjects ? [['/projects', 'প্রজেক্টসমূহ', FolderKanban]] : []),
     ['/dashboard/dues', 'বকেয়া তালিকা', ReceiptText],
-    ['/elections', 'কমিটি নির্বাচন', Vote],
   ];
   return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+    <div className={showProjects ? 'grid gap-3 sm:grid-cols-2 lg:grid-cols-1' : 'grid'}>
       {links.map(([href, title, Icon]) => (
         <Link key={href} href={href} className="panel p-5 flex items-center gap-3 text-sm font-bold text-ink hover:text-brand">
           <span className="rounded-lg bg-mint text-brand p-2"><Icon size={20} /></span>

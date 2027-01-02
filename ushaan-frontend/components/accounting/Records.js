@@ -92,7 +92,7 @@ export default function Records({ rows, view, processing, undo }) {
           <tr className="*:font-semibold *:px-2 lg:*:px-4 *:py-3 whitespace-nowrap">
             <th scope="col">{income ? 'উৎস' : item + ' নং'}</th>
             <th scope="col">{receipts ? 'প্রাপ্তির তারিখ' : 'বিলের তারিখ'}</th>
-            <th scope="col">{expenses ? 'খরচের নাম' : 'সদস্য'}</th>
+            <th scope="col">{expenses ? 'বিবরণ' : 'সদস্য'}</th>
             {!expenses && <th scope="col">{income ? 'বিলের মাস' : 'ভাউচার'}</th>}
             <th scope="col">{expenses ? 'খরচের খাত' : income ? 'আয়ের খাত' : 'বিলের বিবরণ'}</th>
             {!expenses && <th scope="col">স্ট্যাটাস</th>}
@@ -115,8 +115,10 @@ export default function Records({ rows, view, processing, undo }) {
                 <time dateTime={date}>{dateLabel.format(new Date(date))}</time>
               </td>
               <td className="font-semibold md:max-w-60">
-                {name || '—'}
-                {detail && <p className="text-xs text-muted font-normal mt-1">{detail}</p>}
+                {expenses && name === label ? detail || '—' : <>
+                  {name || '—'}
+                  {detail && <p className="text-xs text-muted font-normal mt-1">{detail}</p>}
+                </>}
               </td>
               {!expenses && <td className="text-muted max-md:col-start-1 max-md:text-xs md:max-w-36">
                 {income ? monthLabel.format(new Date(period + '-01')) : row.transactionNumber || '—'}

@@ -112,12 +112,7 @@ function ExpenseFields({ heads }) {
         </Field>
         <HeadSelect heads={heads} />
       </div>
-      <div className="grid sm:grid-cols-[3fr_2fr] gap-4">
-        <Field label="খরচের নাম">
-          <input name="title" className="auth-input" required pattern=".*\S.*" placeholder="বিলের নাম লিখুন" />
-        </Field>
-        <Amount />
-      </div>
+      <Amount />
       <Field label="বিবরণ (ঐচ্ছিক)">
         <textarea name="description" rows={2} className="auth-input" />
       </Field>
@@ -188,11 +183,15 @@ function ReceiptFields({ members, userId, self }) {
   );
 }
 
-function payload(kind, form) {
+function payload(kind, form, heads) {
   const fields = Object.fromEntries(form);
   if (kind === 'chart') return { type: fields.type, name: fields.name.trim() };
   const amount = Number(fields.amount);
-  if (kind === 'expense') return { ...fields, amount, headId: Number(fields.headId) };
+  if (kind === 'expense') {
+    const headId = Number(fields.headId);
+    const title = heads.find(head => head.id === headId)?.name;
+    return { ...fields, amount, headId, title };
+  }
   if (kind === 'income') return {
     ...fields, amount, headId: Number(fields.headId), userId: Number(fields.userId),
     month: Number(fields.month), year: Number(fields.year), note: fields.note.trim(),
@@ -233,7 +232,7 @@ export default function EntryDialog({ kind, userId, self, close, saved }) {
 
   async function save(event) {
     event.preventDefault();
-    const data = payload(mode, new FormData(event.currentTarget));
+    const data = payload(mode, new FormData(event.currentTarget), heads);
     if (!data) return setError('অন্তত একটি বিল নির্বাচন করুন।');
     setBusy(true);
     setError('');

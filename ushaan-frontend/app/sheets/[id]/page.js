@@ -320,6 +320,8 @@ const handleDownloadPDF = useReactToPrint({
                   const expMonth = expDate.getMonth() + 1;
                   const expYear = expDate.getFullYear();
                   const isDiff = expMonth !== sheet.month || expYear !== sheet.year;
+                  const head = e.head?.name || e.category;
+                  const detail = [head !== e.title && head, e.description].filter(Boolean).join(' · ');
                   return (
                     <div key={i} className="flex items-center justify-between px-3 py-2 bg-mist rounded-lg">
                       <div>
@@ -327,7 +329,7 @@ const handleDownloadPDF = useReactToPrint({
                           {e.title}
                           {isDiff && <span className="text-xs text-brand ml-1.5 font-bold">({MONTH_NAMES[expMonth - 1]} {expYear} এর)</span>}
                         </p>
-                        <p className="text-xs text-muted">{[e.head?.name || e.category, e.description].filter(Boolean).join(' · ')}</p>
+                        {detail && <p className="text-xs text-muted">{detail}</p>}
                       </div>
                       <p className="text-sm font-bold text-danger">-{Number(e.amount).toFixed(2)} ৳</p>
                     </div>

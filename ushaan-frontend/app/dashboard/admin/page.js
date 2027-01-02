@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import { DashboardHeader, FundSummary, DashboardTabs, DashboardOverview } from '@/components/Dashboard';
 import AccountingLinks from '@/components/accounting/AccountingLinks';
-import ShareEstimate from '@/components/ShareEstimate';
 import PageLoading, { LoadError } from '@/components/PageLoading';
 import { usePortalPage } from '@/lib/session';
 import api from '@/lib/api';
@@ -74,7 +73,6 @@ export default function AdminDashboard() {
           {tab === 'overview' && (
             <div className="space-y-5">
               <AccountingLinks quick incomeOnly />
-              <ShareEstimate members={allUsers} assets={overallStatus?.totalAsset} />
               <DashboardOverview user={user} />
             </div>
           )}

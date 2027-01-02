@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import Link from 'next/link';
 import { DashboardHeader, FundSummary, DashboardTabs, DashboardLinks, PaymentDueBanner } from '@/components/Dashboard';
 import { Landmark, Layers3, ShieldAlert, UsersRound, Vote } from 'lucide-react';
-import ShareEstimate from './ShareEstimate';
 import ActivityLog from './ActivityLog';
 import { NotificationManager } from './Notifications';
 import MemberManagement from './MemberManagement';
@@ -261,7 +260,6 @@ const handlePaymentStatus = async (id, status) => {
           <div className="mt-6 space-y-6">
             <AccountingLinks quick />
             <FundSummary data={overallStatus} />
-            <ShareEstimate members={allUsers} assets={overallStatus?.totalAsset} />
             {dues && <PaymentDueBanner role={role} months={dues.data} fines={dues.fines} />}
           </div>
         )}
