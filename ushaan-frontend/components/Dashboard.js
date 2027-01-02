@@ -125,17 +125,18 @@ export function FundSummary({ data }) {
 
 const icons = {
   overview: LayoutDashboard, members: UsersRound, 'my-payment': HandCoins,
-  fines: ReceiptText, payments: WalletCards,
+  fines: ReceiptText, payments: WalletCards, 'manual-payment': HandCoins,
   expenses: CircleDollarSign, settings: Settings, notifications: Bell, audit: History,
 };
 
 export function DashboardTabs({ tabs, active, onChange }) {
   return (
     <div className="dashboard-tabs" aria-label="ড্যাশবোর্ডের বিভাগ">
-      {tabs.map(({ key, label, count }) => {
+      {tabs.map(({ key, label, count, openDialog }) => {
         const Icon = icons[key];
         return (
-          <button key={key} onClick={() => onChange(key)} aria-pressed={active === key}>
+          <button key={key} onClick={openDialog ?? (() => onChange(key))}
+            aria-haspopup={openDialog ? 'dialog' : undefined} aria-pressed={openDialog ? undefined : active === key}>
             {Icon && <Icon size={17} />} {label}
             {count > 0 && <span>{count}</span>}
           </button>

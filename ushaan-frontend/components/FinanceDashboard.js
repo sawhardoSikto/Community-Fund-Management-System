@@ -17,6 +17,7 @@ import NoticeBoard from "@/components/NoticeBoard";
 import ShareSettings from './ShareSettings';
 import VoteSettings from './VoteSettings';
 import AccountingLinks from './accounting/AccountingLinks';
+import EntryDialog from './accounting/EntryDialog';
 import { receiptLabel, sections } from '@/lib/accounting';
 
 const PAYMENT_METHOD_LABELS = {
@@ -38,6 +39,7 @@ const settingOptions = [
 export default function FinanceDashboard({ role }) {
   const isSuper = role === ROLES.SUPER_ADMIN;
   const [tab, setTab] = useState(isSuper ? "members" : "overview");
+  const [manualPaymentOpen, setManualPaymentOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState({ show: false, msg: "", success: true });
 
@@ -204,6 +206,9 @@ const handlePaymentStatus = async (id, status) => {
     { key: "overview", label: "সারসংক্ষেপ" },
     ...(isSuper ? [{ key: 'members', label: 'সদস্য', count: allUsers.filter(u => !u.isApproved).length }] : []),
     { key: "payments", label: "পেমেন্ট অনুমোদন", count: pendingPayments.length },
+    ...(role === ROLES.ACCOUNTANT ? [{
+      key: 'manual-payment', label: 'ম্যানুয়াল পেমেন্ট', openDialog: () => setManualPaymentOpen(true),
+    }] : []),
     { key: 'settings', label: 'সেটিংস' },
     ...(isSuper ? [
       { key: 'notifications', label: 'নোটিফিকেশন' },
@@ -256,6 +261,18 @@ const handlePaymentStatus = async (id, status) => {
         <DashboardHeader user={user} />
         {isSuper && tab === 'members' && <FundSummary data={overallStatus} />}
         <DashboardTabs tabs={TABS} active={tab} onChange={setTab} />
+        {manualPaymentOpen && (
+          <EntryDialog
+            kind="receive"
+            userId={user.id}
+            close={() => setManualPaymentOpen(false)}
+            saved={() => {
+              setManualPaymentOpen(false);
+              showToast('পেমেন্ট গ্রহণ করা হয়েছে।');
+              fetchAll();
+            }}
+          />
+        )}
         {tab === 'overview' && (
           <div className="mt-6 space-y-6">
             <AccountingLinks quick />
