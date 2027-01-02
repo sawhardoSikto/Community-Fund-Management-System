@@ -1,15 +1,16 @@
 import Link from 'next/link';
-import { ArrowRight, FolderTree, HandCoins, ReceiptText } from 'lucide-react';
+import { ArrowRight, FilePlus2, FolderTree, HandCoins, ReceiptText } from 'lucide-react';
 import { sections } from '@/lib/accounting';
 
-const icons = { chart: FolderTree, receive: HandCoins, expense: ReceiptText };
+const icons = { income: FilePlus2, chart: FolderTree, receive: HandCoins, expense: ReceiptText };
 
-export default function AccountingLinks({ quick = false }) {
+export default function AccountingLinks({ quick = false, incomeOnly = false }) {
+  const keys = !quick ? ['chart'] : incomeOnly ? ['income'] : ['income', 'receive', 'expense'];
   return (
     <section>
       {quick && <h2 className="font-bold mb-3">দ্রুত কাজ</h2>}
-      <div className={'grid gap-3 ' + (quick ? 'sm:grid-cols-2' : 'lg:grid-cols-3')}>
-        {(quick ? ['receive', 'expense'] : Object.keys(sections)).map(key => {
+      <div className={'grid gap-3 ' + (keys.length > 1 ? 'lg:grid-cols-3' : 'max-w-xl')}>
+        {keys.map(key => {
           const { title, path, detail } = sections[key];
           const Icon = icons[key];
           return (
@@ -18,7 +19,7 @@ export default function AccountingLinks({ quick = false }) {
                 <Icon size={24} />
               </span>
               <span>
-                <strong lang="en" className="text-pine">{quick && key === 'receive' ? 'Payment Receive' : title}</strong>
+                <strong lang="en" className="text-pine">{title}</strong>
                 <span className="block text-sm text-muted mt-1">{detail}</span>
               </span>
               <ArrowRight className="ml-auto text-muted group-hover:text-brand shrink-0" size={18} />

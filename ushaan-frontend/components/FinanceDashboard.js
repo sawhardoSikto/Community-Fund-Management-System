@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from 'next/link';
 import { DashboardHeader, FundSummary, DashboardTabs, DashboardLinks, PaymentDueBanner } from '@/components/Dashboard';
-import Fines from './Fines';
+import { Landmark, Layers3, ShieldAlert, UsersRound, Vote } from 'lucide-react';
+import ShareEstimate from './ShareEstimate';
 import ActivityLog from './ActivityLog';
 import { NotificationManager } from './Notifications';
 import MemberManagement from './MemberManagement';
@@ -17,7 +18,7 @@ import NoticeBoard from "@/components/NoticeBoard";
 import ShareSettings from './ShareSettings';
 import VoteSettings from './VoteSettings';
 import AccountingLinks from './accounting/AccountingLinks';
-import { money, sections } from '@/lib/accounting';
+import { receiptLabel, sections } from '@/lib/accounting';
 
 const PAYMENT_METHOD_LABELS = {
   bkash: "বিকাশ",
@@ -27,13 +28,13 @@ const PAYMENT_METHOD_LABELS = {
   other: "অন্যান্য",
 };
 
-function formatPaymentBreakdown(payment) {
-  const fine = Number(payment.fineAmount);
-  if (payment.head) return payment.head.name;
-  if (payment.type === 'fine') return 'জরিমানা';
-  const monthly = Number(payment.amount) - fine;
-  return 'মাসিক চাঁদা ' + money(monthly) + (fine ? ' + জরিমানা ' + money(fine) : '');
-}
+const settingOptions = [
+  ['shares', 'মাসিক চাঁদা ও শেয়ার', Layers3],
+  ['vote', 'ভোট সেটিংস', Vote],
+  ['fund', 'তহবিলের প্রারম্ভিক ব্যালেন্স', Landmark],
+  ['member', 'সদস্যের প্রারম্ভিক ব্যালেন্স', UsersRound],
+  ['reset', 'তথ্য রিসেট', ShieldAlert],
+];
 
 export default function FinanceDashboard({ role }) {
   const isSuper = role === ROLES.SUPER_ADMIN;
@@ -45,22 +46,10 @@ export default function FinanceDashboard({ role }) {
   const [pendingPayments, setPendingPayments] = useState([]);
   const [allUsers, setAllUsers] = useState([]);
   const [overallStatus, setOverallStatus] = useState(null);
-  const [salaries, setSalaries] = useState([]);
-  const [fines, setFines] = useState([]);
+  const [setting, setSetting] = useState(null);
   const [dues, setDues] = useState(null);
 
   // Forms
-  const [salaryForm, setSalaryForm] = useState({
-    userId: "",
-    month: new Date().getMonth() + 1,
-    year: new Date().getFullYear(),
-    amount: "",
-    role: "",
-  });
-  const [salaryPeriod, setSalaryPeriod] = useState({
-    month: new Date().getMonth() + 1,
-    year: new Date().getFullYear(),
-  });
   const [currentSettings, setCurrentSettings] = useState(null);
   const [settingsForm, setSettingsForm] = useState({
     openingCashInHand: "",
@@ -84,19 +73,17 @@ export default function FinanceDashboard({ role }) {
   const fetchAll = async () => {
     setLoading(true);
     setLoadError(false);
-    setSalaries([]);
     setLoaded({});
     setFailedTab(null);
     try {
-      const [users, overall, payments, fines, myDues] = await Promise.all([
+      const [users, overall, payments, myDues] = await Promise.all([
         api.get('/users'), api.get('/sheets/overall-status'),
-        api.get('/payments/pending'), api.get('/fines'),
+        api.get('/payments/pending'),
         isSuper ? null : api.get('/payments/my/dues'),
       ]);
       setAllUsers(users.data || []);
       setOverallStatus(overall.data.data);
       setPendingPayments(payments.data.data || []);
-      setFines(fines.data || []);
       setDues(myDues?.data);
     } catch (err) {
       console.error(err);
@@ -120,9 +107,7 @@ export default function FinanceDashboard({ role }) {
     }
   }, 30000, !!user && !loading && !loadError);
 
-  const endpoint = {
-    settings: '/settings',
-  }[tab];
+  const endpoint = tab === 'settings' && setting === 'fund' ? '/settings' : null;
   const waiting = Boolean(endpoint && !loaded[tab]);
   useEffect(() => {
     if (!waiting || loading || failedTab === tab || !user) return;
@@ -144,17 +129,6 @@ export default function FinanceDashboard({ role }) {
     });
     return () => controller.abort();
   }, [endpoint, waiting, tab, failedTab, loading, user]);
-
-  const fetchSalaries = async () => {
-    try {
-      const res = await api.get(
-        `/salaries/by-month?month=${salaryPeriod.month}&year=${salaryPeriod.year}`,
-      );
-      setSalaries(res.data.data || []);
-    } catch (err) {
-      console.error(err);
-    }
-  };
 
   // Payment approve/reject/revert
 const handlePaymentStatus = async (id, status) => {
@@ -181,30 +155,6 @@ const handlePaymentStatus = async (id, status) => {
     showToast(err.response?.data?.message || 'ব্যর্থ হয়েছে', false);
   } finally { setProcessing(null); }
 };
-
-  // Salary add
-  const handleSalaryAdd = async (e) => {
-    e.preventDefault();
-    setSubmitting(true);
-    try {
-      const selectedUser = allUsers.find(
-        (u) => u.id === parseInt(salaryForm.userId),
-      );
-      await api.post("/salaries", {
-        ...salaryForm,
-        userId: parseInt(salaryForm.userId),
-        amount: parseInt(salaryForm.amount),
-        role: selectedUser?.role || salaryForm.role,
-      });
-      showToast("বেতন যোগ করা হয়েছে");
-      setSalaryForm((f) => ({ ...f, userId: "", amount: "" }));
-      fetchSalaries();
-    } catch (err) {
-      showToast(err.response?.data?.message || "ব্যর্থ হয়েছে", false);
-    } finally {
-      setSubmitting(false);
-    }
-  };
 
   const handleSettingsSave = async (e) => {
     e.preventDefault();
@@ -255,8 +205,6 @@ const handlePaymentStatus = async (id, status) => {
     { key: "overview", label: "সারসংক্ষেপ" },
     ...(isSuper ? [{ key: 'members', label: 'সদস্য', count: allUsers.filter(u => !u.isApproved).length }] : []),
     { key: "payments", label: "পেমেন্ট অনুমোদন", count: pendingPayments.length },
-    { key: "salary", label: "বেতন" },
-    { key: 'fines', label: 'জরিমানা', count: fines.filter(f => f.status === 'pending').length },
     { key: 'settings', label: 'সেটিংস' },
     ...(isSuper ? [
       { key: 'notifications', label: 'নোটিফিকেশন' },
@@ -313,7 +261,8 @@ const handlePaymentStatus = async (id, status) => {
           <div className="mt-6 space-y-6">
             <AccountingLinks quick />
             <FundSummary data={overallStatus} />
-            {dues && <PaymentDueBanner months={dues.data} fines={dues.fines} />}
+            <ShareEstimate members={allUsers} assets={overallStatus?.totalAsset} />
+            {dues && <PaymentDueBanner role={role} months={dues.data} fines={dues.fines} />}
           </div>
         )}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-6">
@@ -324,9 +273,6 @@ const handlePaymentStatus = async (id, status) => {
             {isSuper && tab === 'members' && (
               <MemberManagement allUsers={allUsers} user={user} refresh={fetchAll} showToast={showToast} />
             )}
-            {waiting && (failedTab === tab
-              ? <button className="text-link" onClick={() => setFailedTab(null)}>তথ্য লোড হয়নি। আবার চেষ্টা করুন</button>
-              : <PageLoading />)}
         {/* ── Payments Tab ── */}
         {tab === "payments" && (
           <div className="panel p-5 space-y-6">
@@ -368,7 +314,7 @@ const handlePaymentStatus = async (id, status) => {
                             {PAYMENT_METHOD_LABELS[payment.paymentMethod] ||
                               payment.paymentMethod}
                           </p>
-                          <p className="text-xs text-brand mt-0.5">{formatPaymentBreakdown(payment)}</p>
+                          <p className="text-xs text-brand mt-0.5">{receiptLabel(payment)}</p>
                           {payment.transactionNumber && (
                             <p className="text-xs text-brand mt-0.5 font-medium">
                               নম্বর • {payment.transactionNumber}
@@ -435,208 +381,28 @@ const handlePaymentStatus = async (id, status) => {
           </div>
         )}
 
-        {/* ── Salary Tab ── */}
-        {tab === "salary" && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="panel p-5">
-              <h2 className="text-base font-bold text-ink mb-4">
-                বেতন যোগ করুন
-              </h2>
-              <form onSubmit={handleSalaryAdd} className="space-y-3">
-                <div>
-                  <label className="block text-xs font-semibold text-muted mb-1.5">
-                    সদস্য
-                  </label>
-                  <select
-                    value={salaryForm.userId}
-                    onChange={(e) => {
-                      const selectedUser = allUsers.find(
-                        (u) => u.id === parseInt(e.target.value),
-                      );
-                      const defaultAmounts = {
-                        admin: 30,
-                        general_secretary: 20,
-                        accountant: 50,
-                      };
-                      setSalaryForm((f) => ({
-                        ...f,
-                        userId: e.target.value,
-                        role: selectedUser?.role || "",
-                        amount: defaultAmounts[selectedUser?.role] || "",
-                      }));
-                    }}
-                    required
-                    className="w-full px-3 py-2.5 bg-white border border-line rounded-lg text-ink text-sm focus:outline-none focus:border-brand transition-colors"
-                  >
-                    <option value="">সদস্য নির্বাচন করুন</option>
-                    {allUsers
-                      .filter((u) =>
-                        ["admin", "general_secretary", "accountant"].includes(
-                          u.role,
-                        ),
-                      )
-                      .map((u) => (
-                        <option key={u.id} value={u.id}>
-                          {u.name} ({ROLE_LABELS[u.role]})
-                        </option>
-                      ))}
-                  </select>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-muted mb-1.5">
-                      মাস
-                    </label>
-                    <select
-                      value={salaryForm.month}
-                      onChange={(e) =>
-                        setSalaryForm((f) => ({
-                          ...f,
-                          month: parseInt(e.target.value),
-                        }))
-                      }
-                      className="w-full px-3 py-2.5 bg-white border border-line rounded-lg text-ink text-sm focus:outline-none focus:border-brand transition-colors"
-                    >
-                      {MONTH_NAMES.map((m, i) => (
-                        <option key={i} value={i + 1}>
-                          {m}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-muted mb-1.5">
-                      বছর
-                    </label>
-                    <input
-                      type="number"
-                      value={salaryForm.year}
-                      onChange={(e) =>
-                        setSalaryForm((f) => ({
-                          ...f,
-                          year: parseInt(e.target.value),
-                        }))
-                      }
-                      className="w-full px-3 py-2.5 bg-white border border-line rounded-lg text-ink text-sm focus:outline-none focus:border-brand transition-colors"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-muted mb-1.5">
-                    পরিমাণ (৳)
-                  </label>
-                  <input
-                    type="number"
-                    value={salaryForm.amount}
-                    onChange={(e) =>
-                      setSalaryForm((f) => ({ ...f, amount: e.target.value }))
-                    }
-                    placeholder="0"
-                    required
-                    className="w-full px-3 py-2.5 bg-white border border-line rounded-lg text-ink text-sm placeholder:text-muted focus:outline-none focus:border-brand transition-colors"
-                  />
-                  <p className="text-xs text-muted mt-1">
-                    সভাপতি: ৩০৳, সম্পাদক: ২০৳, হিসাবরক্ষক: ৫০৳
-                  </p>
-                </div>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="w-full flex items-center justify-center gap-2 py-3 bg-brand hover:bg-pine text-white font-bold rounded-lg transition-colors disabled:opacity-60"
-                >
-                  {submitting && (
-                    <span className="loading loading-spinner loading-xs" />
-                  )}
-                  বেতন যোগ করুন
-                </button>
-              </form>
-            </div>
-
-            {/* Salary List */}
-            <div className="panel p-5">
-              <div className="flex items-center gap-3 mb-4">
-                <select
-                  value={salaryPeriod.month}
-                  onChange={(e) =>
-                    setSalaryPeriod((f) => ({
-                      ...f,
-                      month: parseInt(e.target.value),
-                    }))
-                  }
-                  className="flex-1 px-3 py-2 bg-white border border-line rounded-lg text-ink text-sm focus:outline-none focus:border-brand transition-colors"
-                >
-                  {MONTH_NAMES.map((m, i) => (
-                    <option key={i} value={i + 1}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="number"
-                  value={salaryPeriod.year}
-                  onChange={(e) =>
-                    setSalaryPeriod((f) => ({
-                      ...f,
-                      year: parseInt(e.target.value),
-                    }))
-                  }
-                  className="w-24 px-3 py-2 bg-white border border-line rounded-lg text-ink text-sm focus:outline-none focus:border-brand transition-colors"
-                />
-                <button
-                  onClick={fetchSalaries}
-                  className="px-3 py-2 bg-sand border border-amber-500/20 text-brand rounded-lg text-sm hover:bg-sand transition-colors"
-                >
-                  দেখুন
-                </button>
-              </div>
-              {salaries.length === 0 ? (
-                <p className="text-center text-muted text-sm py-8">
-                  কোনো বেতন নেই
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  {salaries.map((s) => (
-                    <div
-                      key={s.id}
-                      className="flex items-center justify-between px-4 py-3 bg-mist rounded-lg"
-                    >
-                      <div>
-                        <p className="text-sm font-semibold text-ink">
-                          {s.user?.name}
-                        </p>
-                        <p className="text-xs text-muted">{ROLE_LABELS[s.role] || s.role}</p>
-                      </div>
-                      <p className="text-sm font-bold text-brand">
-                        {s.amount} ৳
-                      </p>
-                    </div>
-                  ))}
-                  <div className="flex justify-between px-4 py-2 border-t border-line">
-                    <span className="text-xs font-bold text-muted">
-                      মোট
-                    </span>
-                    <span className="text-sm font-bold text-ink">
-                      {salaries.reduce((sum, s) => sum + Number(s.amount), 0)} ৳
-                    </span>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-        {tab === 'fines' && (
-          <Fines allUsers={allUsers} fines={fines} showToast={showToast} refresh={fetchAll} canManage={isSuper} />
-        )}
-
         {/* ── Settings Tab ── */}
-        {!waiting && tab === 'settings' && (
+        {tab === 'settings' && (
           <div className="space-y-6">
-            {isSuper && <ShareSettings members={allUsers} showToast={showToast} refresh={fetchAll} />}
-            {isSuper && <VoteSettings />}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* Opening Balance Form */}
+            <div className="grid sm:grid-cols-2 gap-3" aria-label="সেটিংসের বিভাগ">
+              {settingOptions.filter(([key]) => isSuper || ['fund', 'member'].includes(key)).map(([key, label, Icon]) => (
+                <button key={key} type="button" aria-expanded={setting === key}
+                  onClick={() => setSetting(setting === key ? null : key)}
+                  className={'flex items-center gap-3 rounded-xl border px-4 py-3 text-sm font-semibold text-left ' +
+                    (setting === key ? 'bg-pine text-white border-pine' : 'bg-white border-line hover:border-brand ' +
+                      (key === 'reset' ? 'text-danger' : 'text-ink'))}>
+                  <Icon size={19} />{label}
+                </button>
+              ))}
+            </div>
+            {isSuper && setting === 'shares' && <ShareSettings members={allUsers} showToast={showToast} refresh={fetchAll} />}
+            {isSuper && setting === 'vote' && <VoteSettings />}
+            {waiting && (failedTab === tab
+              ? <button className="text-link" onClick={() => setFailedTab(null)}>তথ্য লোড হয়নি। আবার চেষ্টা করুন</button>
+              : <PageLoading />)}
+            {!waiting && setting === 'fund' && (
               <div className="panel p-5">
-                <h2 className="text-base font-bold text-ink mb-1">প্রারম্ভিক ব্যালেন্স (হাতে নগদ/বিনিয়োগ)</h2>
+                <h2 className="text-base font-bold text-ink mb-1">তহবিলের প্রারম্ভিক ব্যালেন্স</h2>
                 <p className="text-xs text-muted mb-4">ওয়েবসাইট চালু হওয়ার আগের মূল তহবিল হিসাব</p>
 
                 {/* ✅ Settings দেখাও */}
@@ -687,7 +453,8 @@ const handlePaymentStatus = async (id, status) => {
                 </form>
               </div>
 
-              {/* Member pre-launch Opening Balance Form */}
+            )}
+            {setting === 'member' && (
               <div className="panel p-5 h-fit">
                 <h2 className="text-base font-bold text-ink mb-1">সদস্যের প্রাক-লঞ্চ পেমেন্ট (Opening Balance)</h2>
                 <p className="text-xs text-muted mb-4">ওয়েবসাইট চালুর আগে কোনো সদস্য কত টাকা জমা দিয়েছিলেন</p>
@@ -732,9 +499,9 @@ const handlePaymentStatus = async (id, status) => {
                   </button>
                 </form>
               </div>
-            </div>
+            )}
 
-            {isSuper && <DangerZone refresh={fetchAll} showToast={showToast} />}
+            {isSuper && setting === 'reset' && <DangerZone refresh={fetchAll} showToast={showToast} />}
           </div>
         )}
           </div>

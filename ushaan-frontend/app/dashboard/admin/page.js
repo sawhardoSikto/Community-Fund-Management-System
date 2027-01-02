@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import { DashboardHeader, FundSummary, DashboardTabs, DashboardOverview } from '@/components/Dashboard';
-import Fines from '@/components/Fines';
+import AccountingLinks from '@/components/accounting/AccountingLinks';
+import ShareEstimate from '@/components/ShareEstimate';
 import PageLoading, { LoadError } from '@/components/PageLoading';
 import { usePortalPage } from '@/lib/session';
 import api from '@/lib/api';
@@ -17,7 +18,6 @@ export default function AdminDashboard() {
 
   const [allUsers, setAllUsers] = useState([]);
   const [overallStatus, setOverallStatus] = useState(null);
-  const [fines, setFines] = useState([]);
   const [dues, setDues] = useState(null);
 
   const showToast = (msg, success = true) => {
@@ -29,15 +29,13 @@ export default function AdminDashboard() {
     setLoading(true);
     setLoadError(false);
     try {
-      const [usersRes, overallRes, finesRes, duesRes] = await Promise.all([
+      const [usersRes, overallRes, duesRes] = await Promise.all([
         api.get('/users'),
         api.get('/sheets/overall-status'),
-        api.get('/fines'),
         api.get('/payments/my/dues'),
       ]);
       setAllUsers(usersRes.data || []);
       setOverallStatus(overallRes.data.data);
-      setFines(finesRes.data || []);
       setDues(duesRes.data);
     } catch (err) { setLoadError(true); console.error(err); }
     finally { setLoading(false); }
@@ -53,7 +51,6 @@ export default function AdminDashboard() {
     { key: 'overview', label: 'সারসংক্ষেপ' },
     { key: 'members', label: 'সদস্য', count: pendingMembers.length },
     { key: 'my-payment', label: 'আমার পেমেন্ট' },
-    { key: 'fines', label: 'জরিমানা' },
   ];
 
   return (
@@ -74,7 +71,13 @@ export default function AdminDashboard() {
         <FundSummary data={overallStatus} />
         <DashboardTabs tabs={TABS} active={tab} onChange={setTab} />
         <div className="mt-6">
-          {tab === 'overview' && <DashboardOverview user={user} />}
+          {tab === 'overview' && (
+            <div className="space-y-5">
+              <AccountingLinks quick incomeOnly />
+              <ShareEstimate members={allUsers} assets={overallStatus?.totalAsset} />
+              <DashboardOverview user={user} />
+            </div>
+          )}
           {tab === 'members' && (
             <MemberManagement allUsers={allUsers} user={user} showToast={showToast} refresh={fetchAll} />
           )}
@@ -83,9 +86,6 @@ export default function AdminDashboard() {
               <h2 className="text-base font-bold text-ink mb-4">আমার পেমেন্ট</h2>
               <PaymentForm dues={dues} onSuccess={(msg) => { showToast(msg); fetchAll(); }} />
             </div>
-          )}
-          {tab === 'fines' && (
-            <Fines allUsers={allUsers} fines={fines} showToast={showToast} refresh={fetchAll} canManage />
           )}
         </div>
       </div>

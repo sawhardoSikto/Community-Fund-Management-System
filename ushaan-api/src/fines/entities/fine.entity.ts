@@ -7,6 +7,7 @@ import {
   JoinColumn,
   CreateDateColumn,
 } from 'typeorm';
+import { AccountHead } from '../../accounts/account-head.entity';
 import { User } from '../../users/entities/user.entity';
 import { Payment } from '../../payments/entities/payment.entity';
 
@@ -29,6 +30,24 @@ export class Fine {
 
   @Column()
   reason: string;
+
+  // The original fine ledger also holds one-off income bills. Older
+  // penalties have no head or billing period and retain their original IDs.
+  @Column({ type: 'int', nullable: true })
+  headId: number | null;
+
+  @ManyToOne(() => AccountHead, { nullable: true, onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'headId' })
+  head: AccountHead | null;
+
+  @Column({ type: 'date', nullable: true })
+  billDate: string | null;
+
+  @Column({ type: 'int', nullable: true })
+  month: number | null;
+
+  @Column({ type: 'int', nullable: true })
+  year: number | null;
 
   @Column({
     type: 'enum',

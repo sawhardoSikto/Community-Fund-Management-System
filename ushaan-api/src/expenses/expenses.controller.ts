@@ -35,6 +35,12 @@ export class ExpensesController {
     return this.expensesService.findAll();
   }
 
+  @Get('bills')
+  @Roles('accountant', 'admin')
+  bills() {
+    return this.expensesService.listBills();
+  }
+
   // ✅ Month/Year দিয়ে filter
   @Get('by-month')
   findByMonth(

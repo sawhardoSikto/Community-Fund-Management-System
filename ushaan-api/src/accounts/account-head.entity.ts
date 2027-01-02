@@ -17,6 +17,9 @@ export class AccountHead {
   @Column()
   name: string;
 
+  @Column({ default: false, select: false })
+  archived: boolean;
+
   @Column({ select: false })
   normalizedName: string;
 }

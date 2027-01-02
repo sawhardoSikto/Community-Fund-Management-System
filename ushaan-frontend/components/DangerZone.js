@@ -6,7 +6,7 @@ import api from '@/lib/api';
 
 const actions = [
   ['সব শিট মুছুন', '/sheets/reset'],
-  ['সব বেতন মুছুন', '/salaries/reset'],
+  ['পুরোনো বেতনের রেকর্ড মুছুন', '/salaries/reset'],
   ['সব পেমেন্ট মুছুন', '/payments/reset'],
   ['সদস্যদের সব ওপেনিং ব্যালেন্স মুছুন', '/payments/opening-balances/reset'],
   ['তহবিলের প্রারম্ভিক ব্যালেন্স রিসেট করুন', '/settings/reset'],

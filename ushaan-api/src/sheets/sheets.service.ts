@@ -1,6 +1,12 @@
+import { groupExpenses, groupIncome } from '../accounts/head-totals';
 import { paidCharge, receiptAmounts } from '../payments/amounts';
 import { chargeForPeriod } from '../users/subscriptions';
-import { dueStart, indexCoverage, periodKey } from '../payments/coverage';
+import {
+  byMember,
+  dueStart,
+  indexCoverage,
+  periodKey,
+} from '../payments/coverage';
 import { monthlyTotals, publishedTotals, type FundTotals } from './fund-totals';
 import {
   Injectable,
@@ -172,16 +178,12 @@ export class SheetsService implements OnModuleInit {
       activeInvested,
     } = totals;
 
-    let totalMemberIncome = 0;
-    let totalFineIncome = 0;
-
-    let totalOtherIncome = 0;
-    for (const p of payments) {
-      const { contribution, fine } = receiptAmounts(p);
-      if (p.type === 'income') totalOtherIncome += contribution;
-      else totalMemberIncome += contribution;
-      totalFineIncome += fine;
-    }
+    const {
+      monthlyIncome: totalMemberIncome,
+      fineIncome: totalFineIncome,
+      other,
+    } = groupIncome(payments);
+    const totalOtherIncome = other.reduce((sum, row) => sum + row.amount, 0);
 
     // ৮. হিসাব
     const cashInHand =
@@ -329,6 +331,12 @@ export class SheetsService implements OnModuleInit {
         priority[a.type] - priority[b.type],
     );
 
+    const captured = Array.from(history.payments.values()).flatMap((payments) =>
+      payments.filter(
+        (p) => p.capturedInMonth === month && p.capturedInYear === year,
+      ),
+    );
+    const capturedByUser = byMember(captured);
     const memberPaymentStatus = users.map((member) => {
       const memberApprovedPayments = history.payments.get(member.id) ?? [];
       const coverage = indexCoverage(memberApprovedPayments);
@@ -389,10 +397,7 @@ export class SheetsService implements OnModuleInit {
       const paidCurrent = !!currentPayment;
       const paid = paidCurrent; // To maintain compatibility with existing frontend code
 
-      const paymentsInThisSheet = memberApprovedPayments.filter(
-        (p) =>
-          p.capturedInMonth === sheet.month && p.capturedInYear === sheet.year,
-      );
+      const paymentsInThisSheet = capturedByUser.get(member.id) ?? [];
       const paidInThisSheetAmount = paymentsInThisSheet.reduce(
         (sum, p) => sum + Number(p.amount),
         0,
@@ -453,11 +458,12 @@ export class SheetsService implements OnModuleInit {
         displayAmount += ` (+ জরিমানা: ${fineIncomeInThisSheetForUser} ৳)`;
       }
       for (const p of paymentsInThisSheet) {
-        if (p.type === 'income')
-          displayAmount += ` (+ ${p.head?.name ?? 'অন্যান্য আয়'}: ${p.amount} ৳)`;
+        for (const item of receiptAmounts(p).items)
+          displayAmount += ` (+ ${item.name}: ${item.amount} ৳)`;
       }
       if (member.fineDueAmount > 0) {
-        displayAmount += ` (+ বকেয়া জরিমানা: ${member.fineDueAmount} ৳)`;
+        const label = member.hasIncomeBills ? 'বকেয়া বিল' : 'বকেয়া জরিমানা';
+        displayAmount += ` (+ ${label}: ${member.fineDueAmount} ৳)`;
       }
 
       return {
@@ -475,7 +481,7 @@ export class SheetsService implements OnModuleInit {
         paidDues: paidDues,
         totalDue,
         displayAmount,
-        paidInThisSheetAmount,
+        paidInThisSheetAmount: Number(paidInThisSheetAmount.toFixed(2)),
       };
     });
 
@@ -484,6 +490,8 @@ export class SheetsService implements OnModuleInit {
       data: {
         ...sheet,
         memberPayments: memberPaymentStatus,
+        incomeByHead: groupIncome(captured).other,
+        expensesByHead: groupExpenses(expenses, salaries),
         projectTransactions,
         salaries,
         expenses,

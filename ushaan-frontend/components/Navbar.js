@@ -6,7 +6,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { ChevronDown, LayoutDashboard, LogOut, Menu, UserRound, X } from 'lucide-react';
 import { FUND_ROLES, ROLE_LABELS, dashboardPath, canManageProjects } from '@/lib/constants';
-import { accountingRoles, hubPath } from '@/lib/accounting';
+import { accountingRoles, hubPath, sections } from '@/lib/accounting';
 import { useSession } from '@/lib/session';
 import UserAvatar from './UserAvatar';
 import { NotificationBell } from './Notifications';
@@ -58,7 +58,7 @@ export default function Navbar() {
         </Link>
         <div className={`nav-links ${panel === 'links' ? 'open' : ''}`}>
           {links.map(([url, title]) => (
-            <Link key={url} href={url} aria-current={path === url || (url === hubPath && path.startsWith(hubPath + '/')) ? 'page' : undefined} onClick={close}>{title}</Link>
+            <Link key={url} href={url} aria-current={path === url || (url === hubPath && path === sections.chart.path) ? 'page' : undefined} onClick={close}>{title}</Link>
           ))}
         </div>
         <div className="flex items-center gap-2 sm:gap-4">

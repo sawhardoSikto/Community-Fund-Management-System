@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ArrowLeft, Check, Plus, Search, Trash2, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, Check, ChevronDown, Plus, Search, Trash2, X } from 'lucide-react';
 import PageLoading, { LoadError } from '@/components/PageLoading';
 import UserAvatar from '@/components/UserAvatar';
 import { PositionSettings, useElectionPositions } from '@/components/VoteSettings';
@@ -10,8 +10,26 @@ import { bn, errorMessage, positionKey } from './shared';
 
 function PositionField({ index, position, members, options, selected, onChange, onRemove }) {
   const [search, setSearch] = useState('');
-  const term = search.trim().toLowerCase();
-  const visible = members.filter(m => m.name.toLowerCase().includes(term) ||
+  const [open, setOpen] = useState(false);
+  const dropdown = useRef(null);
+  const trigger = useRef(null);
+  const input = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    input.current?.focus();
+    function outside(event) {
+      if (!dropdown.current?.contains(event.target)) setOpen(false);
+    }
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
+    };
+  }, [open]);
+
+  const term = search.trim().normalize().toLowerCase();
+  const visible = members.filter(m => m.name.normalize().toLowerCase().includes(term) ||
     String(m.id).includes(term) || bn(m.id).includes(term));
   const { name, candidateIds } = position;
   const current = positionKey(name);
@@ -58,26 +76,47 @@ function PositionField({ index, position, members, options, selected, onChange, 
           })}
         </div>
       )}
-      <div className="rounded-xl border border-line overflow-hidden">
-        <label className="flex items-center gap-2 px-3 border-b border-line text-muted">
-          <Search size={17} />
-          <input className="w-full text-sm focus-visible:shadow-none!" type="search" value={search}
-            placeholder="নাম বা সদস্য নম্বর দিয়ে খুঁজুন" aria-label={'পদ ' + bn(index + 1) + ' এর প্রার্থী খুঁজুন'}
-            onChange={e => setSearch(e.target.value)} />
-        </label>
-        <div className="grid sm:grid-cols-2 max-h-56 overflow-y-auto overscroll-contain">
-          {!visible.length && <p className="p-4 text-sm text-muted">কোনো সদস্য পাওয়া যায়নি।</p>}
-          {visible.map(member => (
-            <label key={member.id} className="flex cursor-pointer gap-3 items-center px-3 py-2.5 hover:bg-mist has-checked:bg-mint/60">
-              <input type="checkbox" className="size-4 shrink-0" checked={candidateIds.includes(member.id)}
-                onChange={() => toggle(member.id)} />
-              <UserAvatar user={member} />
-              <span className="text-sm font-semibold">{member.name}
-                <span className="block text-xs text-muted font-normal">#{bn(member.id)} · {ROLE_LABELS[member.role]}</span>
-              </span>
-            </label>
-          ))}
-        </div>
+      <div ref={dropdown} onKeyDown={event => {
+        if (open && event.key === 'Escape') {
+          event.preventDefault();
+          setOpen(false);
+          trigger.current.focus();
+        }
+      }}>
+        <button type="button" ref={trigger} aria-expanded={open}
+          className="auth-input flex items-center justify-between gap-3 text-left"
+          onClick={() => { setSearch(''); setOpen(!open); }}>
+          {candidateIds.length ? 'প্রার্থী তালিকা পরিবর্তন করুন' : 'প্রার্থী নির্বাচন করুন'}
+          <ChevronDown size={18} className={open ? 'rotate-180' : ''} />
+        </button>
+        {open && <div className="mt-1 rounded-xl border border-line overflow-hidden bg-white shadow-lg">
+          <label className="flex items-center gap-2 px-3 border-b border-line text-muted">
+            <Search size={17} />
+            <input className="w-full text-sm focus-visible:shadow-none!" type="search" ref={input} value={search}
+              onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }}
+              placeholder="নাম বা সদস্য নম্বর দিয়ে খুঁজুন" aria-label={'পদ ' + bn(index + 1) + ' এর প্রার্থী খুঁজুন'}
+              onChange={e => setSearch(e.target.value)} />
+          </label>
+          <div className="grid sm:grid-cols-2 max-h-56 overflow-y-auto overscroll-contain">
+            {!visible.length && <p className="p-4 text-sm text-muted">কোনো সদস্য পাওয়া যায়নি।</p>}
+            {visible.map(member => (
+              <label key={member.id} className="flex cursor-pointer gap-3 items-center px-3 py-2.5 hover:bg-mist has-checked:bg-mint/60">
+                <input type="checkbox" className="size-4 shrink-0" checked={candidateIds.includes(member.id)}
+                  onChange={() => toggle(member.id)} />
+                <UserAvatar user={member} />
+                <span className="text-sm font-semibold">{member.name}
+                  <span className="block text-xs text-muted font-normal">#{bn(member.id)} · {ROLE_LABELS[member.role]}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+          <div className="flex justify-end p-2 border-t border-line">
+            <button type="button" className="text-link text-sm px-3 py-1" onClick={() => {
+              setOpen(false);
+              trigger.current.focus();
+            }}><Check size={16} /> বাছাই শেষ</button>
+          </div>
+        </div>}
       </div>
     </fieldset>
   );

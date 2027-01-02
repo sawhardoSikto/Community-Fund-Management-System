@@ -4,7 +4,8 @@ import { useState } from 'react';
 import PageLoading, { LoadError } from '@/components/PageLoading';
 import { usePortalPage } from '@/lib/session';
 import api from '@/lib/api';
-import { FUND_ROLES, MONTH_NAMES } from '@/lib/constants';
+import { receiptLabel } from '@/lib/accounting';
+import { FUND_ROLES } from '@/lib/constants';
 
 export default function MemberPaymentHistory() {
   const [loadError, setLoadError] = useState(false);
@@ -58,7 +59,7 @@ export default function MemberPaymentHistory() {
                   <div className="flex min-w-0 items-center gap-3">
                     <div className={`w-2 h-2 rounded-full shrink-0 ${payment.status === 'approved' ? 'bg-emerald-400' : payment.status === 'pending' ? 'bg-brand' : 'bg-red-400'}`} />
                     <div>
-                      <p className="text-sm font-semibold text-ink">{payment.head && payment.head.name + ' · '}{payment.type === 'fine' && 'জরিমানা · '}{MONTH_NAMES[payment.month - 1]} {payment.year}</p>
+                      <p className="text-sm font-semibold text-ink">{receiptLabel(payment)}</p>
                       <p className="text-xs text-muted">
                         {payment.paymentMethod === 'bkash' ? 'বিকাশ' :
                           payment.paymentMethod === 'nagad' ? 'নগদ' :

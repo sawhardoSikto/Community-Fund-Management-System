@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import { DashboardHeader, FundSummary, DashboardTabs, DashboardOverview } from '@/components/Dashboard';
-import Fines from '@/components/Fines';
+import Records from '@/components/accounting/Records';
+import { receiptLabel } from '@/lib/accounting';
 import PageLoading, { LoadError } from '@/components/PageLoading';
 import { usePortalPage } from '@/lib/session';
 import api from '@/lib/api';
@@ -18,7 +19,7 @@ export default function SecretaryDashboard() {
   const [overallStatus, setOverallStatus] = useState(null);
   const [allUsers, setAllUsers] = useState([]);
   const [myPayments, setMyPayments] = useState([]);
-  const [fines, setFines] = useState([]);
+  const [bills, setBills] = useState([]);
   const [dues, setDues] = useState(null);
 
   const showToast = (msg, success = true) => {
@@ -30,17 +31,17 @@ export default function SecretaryDashboard() {
     setLoading(true);
     setLoadError(false);
     try {
-      const [overallRes, usersRes, paymentsRes, finesRes, duesRes] = await Promise.all([
+      const [overallRes, usersRes, paymentsRes, billsRes, duesRes] = await Promise.all([
         api.get('/sheets/overall-status'),
         api.get('/users'),
         api.get('/payments/my'),
-        api.get('/fines'),
+        api.get('/income-bills'),
         api.get('/payments/my/dues'),
       ]);
       setOverallStatus(overallRes.data.data);
       setAllUsers(usersRes.data || []);
       setMyPayments(paymentsRes.data.data || []);
-      setFines(finesRes.data || []);
+      setBills(billsRes.data || []);
       setDues(duesRes.data);
     } catch (err) { setLoadError(true); console.error(err); }
     finally { setLoading(false); }
@@ -55,7 +56,7 @@ export default function SecretaryDashboard() {
     { key: 'overview', label: 'সারসংক্ষেপ' },
     { key: 'my-payment', label: 'আমার পেমেন্ট' },
     { key: 'members', label: 'সদস্য' },
-    { key: 'fines', label: 'জরিমানা', count: fines.filter(f => f.status === 'pending').length },
+    { key: 'fines', label: 'আয়ের বিল', count: bills.filter(b => b.status === 'unpaid').length },
   ];
 
   return (
@@ -94,11 +95,11 @@ export default function SecretaryDashboard() {
                       <div key={p.id} className="flex items-center justify-between px-4 py-3 bg-mist rounded-lg">
                         <div>
                           <p className="text-sm font-semibold text-ink">{MONTH_NAMES[p.month - 1]} {p.year}</p>
-                          <p className="text-xs text-muted">{p.head?.name || (p.paymentMethod === 'other' ? 'পেমেন্ট রিসিভ' : p.paymentMethod)}</p>
+                          <p className="text-xs text-muted">{receiptLabel(p)}</p>
                           {p.transactionNumber && <p className="text-xs text-brand">নম্বর • {p.transactionNumber}</p>}
                         </div>
                         <div className="text-right">
-                          <p className="text-sm font-bold text-ink">{Number(p.amount).toFixed(0)} ৳</p>
+                          <p className="text-sm font-bold text-ink">{Number(p.amount).toFixed(2)} ৳</p>
                           <span className={`inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-lg border ${p.status === 'approved' ? 'bg-emerald-500/10 text-brand border-emerald-500/20' : p.status === 'pending' ? 'bg-sand text-brand border-amber-500/20' : 'bg-red-500/10 text-danger border-red-500/20'}`}>
                             {p.status === 'approved' ? 'পরিশোধিত' : p.status === 'pending' ? 'অপেক্ষমাণ' : 'বাতিল'}
                           </span>
@@ -137,7 +138,7 @@ export default function SecretaryDashboard() {
             </div>
           )}
           {tab === 'fines' && (
-            <Fines allUsers={allUsers} fines={fines} showToast={showToast} refresh={fetchAll} />
+            <Records view="income" rows={bills} />
           )}
         </div>
       </div>

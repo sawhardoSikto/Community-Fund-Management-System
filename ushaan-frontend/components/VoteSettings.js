@@ -86,5 +86,5 @@ export function PositionSettings({ catalog, initiallyOpen = false }) {
 
 export default function VoteSettings() {
   const catalog = useElectionPositions();
-  return <PositionSettings catalog={catalog} />;
+  return <PositionSettings catalog={catalog} initiallyOpen />;
 }

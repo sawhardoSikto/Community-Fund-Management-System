@@ -2,16 +2,13 @@ import { SUPER_ADMIN } from '../users/entities/user.entity';
 import {
   Controller,
   Get,
-  Post,
   Delete,
-  Body,
   Param,
   Query,
   ParseIntPipe,
   UseGuards,
 } from '@nestjs/common';
 import { SalariesService } from './salaries.service';
-import { CreateSalaryDto } from './dto/create-salary.dto';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 
@@ -19,13 +16,6 @@ import { RolesGuard } from '../auth/roles.guard';
 @UseGuards(RolesGuard)
 export class SalariesController {
   constructor(private salariesService: SalariesService) {}
-
-  // Accountant — salary add করো
-  @Post()
-  @Roles('accountant', 'admin')
-  create(@Body() dto: CreateSalaryDto) {
-    return this.salariesService.create(dto);
-  }
 
   // সব salary দেখো
   @Get()

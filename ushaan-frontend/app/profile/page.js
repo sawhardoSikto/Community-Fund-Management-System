@@ -361,7 +361,7 @@ export default function ProfilePage() {
               <div className="space-y-3 max-h-64 overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-rose-900/50 scrollbar-track-transparent">
                 {fineDue > 0 && (
                   <div className="flex items-center justify-between gap-3 px-5 py-4 bg-blush border border-rose-300/30 rounded-2xl">
-                    <span className="text-sm font-medium text-ink">জরিমানা ({pendingFines.length.toLocaleString('bn-BD')}টি)</span>
+                    <span className="text-sm font-medium text-ink">অন্যান্য বিল ({pendingFines.length.toLocaleString('bn-BD')}টি)</span>
                     <span className="text-lg font-bold text-danger">৳ {fineDue.toLocaleString('bn-BD')}</span>
                   </div>
                 )}

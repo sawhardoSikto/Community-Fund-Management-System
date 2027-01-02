@@ -1,4 +1,13 @@
-import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseIntPipe,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
 import { IsEnum, IsString, Matches, MaxLength } from 'class-validator';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
@@ -24,6 +33,12 @@ export class AccountsController {
   @Roles('accountant', 'admin')
   list() {
     return this.accounts.list();
+  }
+
+  @Delete(':id')
+  @Roles('accountant')
+  remove(@Param('id', ParseIntPipe) id: number) {
+    return this.accounts.remove(id);
   }
 
   @Post()

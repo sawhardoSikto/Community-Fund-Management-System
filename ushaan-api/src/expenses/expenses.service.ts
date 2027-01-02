@@ -12,6 +12,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between } from 'typeorm';
 import { Expense } from './entities/expense.entity';
 import { CreateExpenseDto } from './dto/create-expense.dto';
+import { Salary } from '../salaries/entities/salary.entity';
 import { MonthlySheet } from 'src/sheets/entities/monthly-sheet.entity';
 import { SheetsService } from '../sheets/sheets.service';
 
@@ -88,6 +89,37 @@ export class ExpensesService implements OnModuleInit {
       relations: { user: true, head: true },
       order: { date: 'DESC' },
     });
+  }
+
+  async listBills() {
+    // Read the old salary entries in place. Copying them into expense would
+    // debit the same money again in existing sheets and fund totals.
+    const [expenses, salaries] = await Promise.all([
+      this.expenseRepo.find({ relations: { head: true } }),
+      this.expenseRepo.manager.find(Salary, {
+        select: {
+          id: true,
+          amount: true,
+          createdAt: true,
+          month: true,
+          year: true,
+          user: { name: true },
+        },
+        relations: { user: true },
+      }),
+    ]);
+    return [
+      ...expenses,
+      ...salaries.map((s) => ({
+        id: 'S-' + s.id,
+        title: s.user.name,
+        category: 'Salary',
+        description: 'বেতন · ' + s.month + '/' + s.year,
+        amount: s.amount,
+        date: s.createdAt,
+        historical: true,
+      })),
+    ];
   }
 
   async findByMonth(month: number, year: number) {

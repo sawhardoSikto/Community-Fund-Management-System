@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Image from 'next/image';
+import SheetSummary, { collected } from '@/components/accounting/SheetSummary';
 import api from "@/lib/api";
 import { useReactToPrint } from "react-to-print";
 import { MONTH_NAMES, ROLES } from "@/lib/constants";
@@ -214,8 +215,8 @@ export default function MonthlySheetReport() {
                   <thead>
                     <tr>
                       <th className="border border-black p-1 sm:p-2 text-left">ইউজারের নাম</th>
-                      <th className="border border-black p-1 sm:p-2 text-center">মাসিক চাঁদা</th>
-                      <th className="border border-black p-1 sm:p-2 text-center">অবস্থা</th>
+                      <th className="border border-black p-1 sm:p-2 text-center">চাঁদা ও অন্যান্য বিল</th>
+                      <th className="border border-black p-1 sm:p-2 text-center">চাঁদার অবস্থা</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -235,7 +236,7 @@ export default function MonthlySheetReport() {
                     <tr>
                       <td colSpan={2} className="border border-black p-1 sm:p-2 font-bold">মোট সংগ্রহ</td>
                       <td className="border border-black p-1 sm:p-2 text-center font-bold">
-                        {Number(sheet.totalMemberIncome).toFixed(0)} ৳
+                        {collected(sheet)} ৳
                       </td>
                     </tr>
                   </tbody>
@@ -246,51 +247,7 @@ export default function MonthlySheetReport() {
 
               <table className="w-full border border-black border-collapse mb-6 sm:mb-8 text-[10px] sm:text-base">
                 <tbody>
-                  <tr>
-                    <td className="border border-black p-1 sm:p-2">সদস্য চাঁদা</td>
-                    <td className="border border-black p-1 sm:p-2 text-right">+{Number(sheet.totalMemberIncome).toFixed(0)} ৳</td>
-                  </tr>
-                  <tr>
-                    <td className="border border-black p-1 sm:p-2">জরিমানা আদায়</td>
-                    <td className="border border-black p-1 sm:p-2 text-right">+{Number(sheet.totalFineIncome || 0).toFixed(0)} ৳</td>
-                  </tr>
-                  {Number(sheet.totalOtherIncome) > 0 && <tr>
-                    <td className="border border-black p-1 sm:p-2">অন্যান্য আয়</td>
-                    <td className="border border-black p-1 sm:p-2 text-right">+{Number(sheet.totalOtherIncome || 0)} ৳</td>
-                  </tr>}
-                  <tr>
-                    <td className="border border-black p-1 sm:p-2">প্রজেক্ট আয়</td>
-                    <td className="border border-black p-1 sm:p-2 text-right">+{Number(sheet.totalProjectIncome).toFixed(0)} ৳</td>
-                  </tr>
-                  <tr>
-                    <td className="border border-black p-1 sm:p-2">মূলধন ফেরত</td>
-                    <td className="border border-black p-1 sm:p-2 text-right">+{Number(sheet.totalCapitalReturn || 0).toFixed(0)} ৳</td>
-                  </tr>
-                  <tr>
-                    <td className="border border-black p-1 sm:p-2">প্রজেক্ট বিনিয়োগ</td>
-                    <td className="border border-black p-1 sm:p-2 text-right">-{Number(sheet.totalProjectExpense || 0).toFixed(0)} ৳</td>
-                  </tr>
-                  <tr>
-                    <td className="border border-black p-1 sm:p-2">সাধারণ খরচ</td>
-                    <td className="border border-black p-1 sm:p-2 text-right">-{Number(sheet.totalGeneralExpense || 0).toFixed(0)} ৳</td>
-                  </tr>
-                  <tr>
-                    <td className="border border-black p-1 sm:p-2">বেতন</td>
-                    <td className="border border-black p-1 sm:p-2 text-right">-{Number(sheet.totalSalary).toFixed(0)} ৳</td>
-                  </tr>
-                  <tr>
-                    <td className="border border-black p-1 sm:p-2 font-bold">নিট এই মাসে</td>
-                    <td className="border border-black p-1 sm:p-2 text-right font-bold">
-                      {(Number(sheet.totalMemberIncome) + Number(sheet.totalOtherIncome || 0)
-                        + Number(sheet.totalFineIncome || 0)
-                        + Number(sheet.totalProjectIncome)
-                        + Number(sheet.totalCapitalReturn || 0)
-                        - Number(sheet.totalProjectExpense || 0)
-                        - Number(sheet.totalSalary)
-                        - Number(sheet.totalGeneralExpense || 0)
-                      ).toFixed(0)} ৳
-                    </td>
-                  </tr>
+                  <SheetSummary sheet={sheet} />
                 </tbody>
               </table>
 
@@ -300,19 +257,19 @@ export default function MonthlySheetReport() {
                 <tbody>
                   <tr>
                     <td className="border border-black p-1 sm:p-2">আগের ব্যালেন্স</td>
-                    <td className="border border-black p-1 sm:p-2 text-right">{Number(sheet.previousBalance).toFixed(0)} ৳</td>
+                    <td className="border border-black p-1 sm:p-2 text-right">{Number(sheet.previousBalance).toFixed(2)} ৳</td>
                   </tr>
                   <tr>
                     <td className="border border-black p-1 sm:p-2">হাতে নগদ</td>
-                    <td className="border border-black p-1 sm:p-2 text-right">{Number(sheet.cashInHand).toFixed(0)} ৳</td>
+                    <td className="border border-black p-1 sm:p-2 text-right">{Number(sheet.cashInHand).toFixed(2)} ৳</td>
                   </tr>
                   <tr>
                     <td className="border border-black p-1 sm:p-2">বিনিয়োগকৃত</td>
-                    <td className="border border-black p-1 sm:p-2 text-right">{Number(sheet.totalInvested).toFixed(0)} ৳</td>
+                    <td className="border border-black p-1 sm:p-2 text-right">{Number(sheet.totalInvested).toFixed(2)} ৳</td>
                   </tr>
                   <tr>
                     <td className="border border-black p-1 sm:p-2 font-bold">মোট সম্পদ</td>
-                    <td className="border border-black p-1 sm:p-2 text-right font-bold">{Number(sheet.totalAsset).toFixed(0)} ৳</td>
+                    <td className="border border-black p-1 sm:p-2 text-right font-bold">{Number(sheet.totalAsset).toFixed(2)} ৳</td>
                   </tr>
                 </tbody>
               </table>

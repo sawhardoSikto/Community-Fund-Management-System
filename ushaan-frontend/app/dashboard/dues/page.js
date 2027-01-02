@@ -18,7 +18,7 @@ function Breakdown({ monthly, fines }) {
     <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-muted">
       <span>চাঁদা ৳ {amount.format(monthly)}</span>
       {fines > 0 && (
-        <span className="font-semibold text-danger">+ বকেয়া জরিমানা ৳ {amount.format(fines)}</span>
+        <span className="font-semibold text-danger">+ বকেয়া অন্যান্য বিল ৳ {amount.format(fines)}</span>
       )}
     </div>
   );
@@ -28,7 +28,7 @@ function DuesSummary({ dues, retry }) {
   if (!dues.every(hasBreakdown)) {
     return (
       <div className="bg-sand p-4 text-sm" role="alert">
-        <p>জরিমানার তথ্য অসম্পূর্ণ। নিচের অঙ্কে জরিমানা বাদ থাকতে পারে।</p>
+        <p>বিলের তথ্য অসম্পূর্ণ। নিচের অঙ্কে অন্যান্য বিল বাদ থাকতে পারে।</p>
         <Link className="text-link mt-2" href="/dashboard/monthly-sheet">মাসিক শিট দেখুন</Link>
         <button className="text-link ml-4" onClick={retry}>আবার চেষ্টা করুন</button>
       </div>
@@ -65,7 +65,7 @@ export default function DuesPage() {
         <h1>সদস্যদের বকেয়া তালিকা</h1>
         <section className="panel mt-5 overflow-hidden">
           <DuesSummary dues={dues} retry={retry} />
-          {dues.length === 0 && <p className="py-10 text-muted text-center">কারও চাঁদা বা জরিমানা বকেয়া নেই।</p>}
+          {dues.length === 0 && <p className="py-10 text-muted text-center">কারও চাঁদা বা অন্যান্য বিল বকেয়া নেই।</p>}
           <ul className="divide-y divide-line">
             {dues.map(row => (
               <li key={row.id} className="flex justify-between items-center gap-3 px-4 py-3">

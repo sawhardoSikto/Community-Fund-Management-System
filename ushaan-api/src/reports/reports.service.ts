@@ -1,4 +1,4 @@
-import { receiptAmounts } from '../payments/amounts';
+import { groupExpenses, groupIncome } from '../accounts/head-totals';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -39,6 +39,7 @@ export class ReportsService {
             createdAt: true,
             amount: true,
             fineAmount: true,
+            billItems: true,
             type: true,
             head: { name: true },
           },
@@ -117,24 +118,11 @@ export class ReportsService {
       return d >= startDate && d <= endDate;
     });
 
-    // Group Incomes
-    const groupedIncomes: { label: string; amount: number }[] = [];
-    let monthlyIncome = 0;
-    let fineIncome = 0;
-
-    const otherIncome = new Map<string, number>();
-    for (const p of incomesPeriod) {
-      const { contribution, fine } = receiptAmounts(p);
-      if (p.type === 'income') {
-        const label = p.head?.name ?? 'Other income';
-        otherIncome.set(label, (otherIncome.get(label) ?? 0) + contribution);
-      } else {
-        monthlyIncome += contribution;
-        fineIncome += fine;
-      }
-    }
-    for (const [label, amount] of otherIncome)
-      groupedIncomes.push({ label, amount });
+    const {
+      monthlyIncome,
+      fineIncome,
+      other: groupedIncomes,
+    } = groupIncome(incomesPeriod);
 
     if (monthlyIncome > 0)
       groupedIncomes.push({
@@ -159,16 +147,9 @@ export class ReportsService {
 
     const totalIncome = groupedIncomes.reduce((sum, i) => sum + i.amount, 0);
 
-    // Group Expenses
-    const groupedExpenses: { label: string; amount: number }[] = [];
-    const groupedExpMap = new Map<string, number>();
-    expensesPeriod.forEach((e) => {
-      const cat = e.head?.name ?? e.category;
-      groupedExpMap.set(cat, (groupedExpMap.get(cat) ?? 0) + Number(e.amount));
-    });
-    for (const [cat, amt] of groupedExpMap) {
-      groupedExpenses.push({ label: `Expense: ${cat}`, amount: amt });
-    }
+    const groupedExpenses = groupExpenses(expensesPeriod, salariesPeriod).map(
+      ({ label, amount }) => ({ label: 'Expense: ' + label, amount }),
+    );
 
     const projExpense = ptxPeriod
       .filter((p) => p.type === TransactionType.EXPENSE)
@@ -178,13 +159,6 @@ export class ReportsService {
         label: 'Project Investment',
         amount: projExpense,
       });
-
-    const totalSalary = salariesPeriod.reduce(
-      (sum, s) => sum + Number(s.amount),
-      0,
-    );
-    if (totalSalary > 0)
-      groupedExpenses.push({ label: 'Salary', amount: totalSalary });
 
     const totalExpense = groupedExpenses.reduce((sum, e) => sum + e.amount, 0);
     const closingBalance = openingBalance + totalIncome - totalExpense;

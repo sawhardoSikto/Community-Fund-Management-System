@@ -510,13 +510,26 @@ integration('portal on isolated PostgreSQL', () => {
       ],
     });
     expect(review.text).not.toMatch(/"email"|"nid"|"password"/);
-    const salary = { userId, role: 'member', amount: 20, ...period };
-    await post('/salaries', salary);
+    // Previous releases stored salaries separately. Verify that existing
+    // entries still reconcile and that all new expenses use the chart.
+    await app
+      .get(DataSource)
+      .query(
+        'INSERT INTO salary ("userId", role, amount, month, year, "capturedInMonth", "capturedInYear") VALUES ($1, $2, 20, $3, $4, $3, $4)',
+        [userId, 'member', period.month, period.year],
+      );
     await request(server)
       .post('/salaries')
       .set('Authorization', accountant)
-      .send(salary)
-      .expect(400);
+      .send({ userId, role: 'member', amount: 20, ...period })
+      .expect(404);
+    expect((await get('/expenses/bills')).body).toContainEqual(
+      expect.objectContaining({
+        category: 'Salary',
+        amount: '20.00',
+        historical: true,
+      }),
+    );
     const head = await post('/account-heads', {
       type: 'expense',
       name: 'Meeting',
@@ -1599,6 +1612,8 @@ integration('portal on isolated PostgreSQL', () => {
             CREATE TABLE "user" (id serial PRIMARY KEY, role varchar, "monthlyAmount" integer);
             CREATE TABLE payment (id serial PRIMARY KEY);
             CREATE TABLE expense (id serial PRIMARY KEY);
+            CREATE TABLE fine (id serial PRIMARY KEY);
+            INSERT INTO fine DEFAULT VALUES;
             CREATE TABLE monthly_sheet (id serial PRIMARY KEY);
             INSERT INTO "user" (role, "monthlyAmount") VALUES ('member', 200), ('accountant', 400), ('super_admin', 0);
           `);
@@ -1606,6 +1621,15 @@ integration('portal on isolated PostgreSQL', () => {
           expect(
             await runner.query('SELECT "shareCount" FROM "user" ORDER BY id'),
           ).toEqual([{ shareCount: 1 }, { shareCount: 2 }, { shareCount: 0 }]);
+          const billsMigration = readFileSync(
+            'scripts/add-income-bills.sql',
+            'utf8',
+          );
+          await runner.query(billsMigration);
+          await runner.query(billsMigration);
+          expect(
+            await runner.query('SELECT "headId", "billDate" FROM fine'),
+          ).toEqual([{ headId: null, billDate: null }]);
           await runner.query('UPDATE share_settings SET "sharePrice" = 150');
           await runner.query(
             'UPDATE "user" SET "shareCount" = 4, "monthlyAmount" = 600 WHERE id = 1',
@@ -1765,7 +1789,29 @@ integration('portal on isolated PostgreSQL', () => {
           ...receipt,
           headId: expenseId,
         }).expect(400);
-        await post('/payments/manual', receipt).expect(201);
+        await post('/payments/manual', receipt).expect(400);
+        const charge = {
+          userId,
+          headId,
+          amount: receipt.amount,
+          billDate: date,
+          ...period,
+        };
+        await post('/income-bills', charge, member).expect(403);
+        await post('/income-bills', { ...charge, headId: expenseId }).expect(
+          400,
+        );
+        const entry = await post('/income-bills', charge, admin).expect(201);
+        const fineIds = [(entry.body as { id: number }).id];
+        const receive = {
+          userId,
+          fineIds,
+          amount: receipt.amount,
+          paymentDate: date,
+        };
+        await post('/payments/manual', { ...receive, amount: 1 }).expect(400);
+        await post('/payments/manual', receive).expect(201);
+        await post('/payments/manual', receive).expect(400);
         expect((await get(bills)).body).toEqual(before);
         const { month, year } = before.advances[0];
         const advance = { userId, months: [{ month, year }] };
@@ -1801,6 +1847,131 @@ integration('portal on isolated PostgreSQL', () => {
         expect((await get(sheetPath)).body).toMatchObject({
           data: { totalOtherIncome: '123.45' },
         });
+      });
+
+      it('tracks a mixed receipt through submission, approval, reversal, rejection and deletion of its heads', async () => {
+        const remove = (path: string, token = accountant) =>
+          request(server).delete(path).set('Authorization', token);
+        const date = new Date().toLocaleDateString('en-CA');
+        const create = async (name: string, amount: number) => {
+          const dto = { type: 'income', name };
+          const head = await post('/account-heads', dto).expect(201);
+          const headId = (head.body as { id: number }).id;
+          const charge = {
+            userId,
+            headId,
+            amount,
+            ...period,
+            billDate: date,
+            note: 'test entry',
+          };
+          const entry = await post('/income-bills', charge).expect(201);
+          await remove('/account-heads/' + headId, member).expect(403);
+          await remove('/account-heads/' + headId).expect(200);
+          expect((await get('/account-heads')).text).not.toContain(name);
+          await post('/income-bills', charge).expect(400);
+          await post('/account-heads', dto)
+            .expect(201)
+            .expect((res) => {
+              expect(res.body).toMatchObject({ id: headId });
+            });
+          return (entry.body as { id: number }).id;
+        };
+        const first = await create('Event fee', 20.25);
+        const second = await create('Entry fee', 30.5);
+        const expectStatus = async (status: string) => {
+          const bills = await get('/income-bills');
+          expect(bills.text).not.toMatch(/email|password|chargeHistory/);
+          expect(bills.body).toEqual(
+            expect.arrayContaining([
+              expect.objectContaining({
+                user: { id: userId, name: 'member' },
+                automatic: true,
+                ...period,
+                status,
+                amount: 200,
+              }),
+              expect.objectContaining({
+                id: first,
+                name: 'Event fee',
+                automatic: false,
+                amount: 20.25,
+                status,
+              }),
+              expect.objectContaining({
+                id: second,
+                name: 'Entry fee',
+                automatic: false,
+                amount: 30.5,
+                status,
+              }),
+            ]),
+          );
+        };
+        await expectStatus('unpaid');
+        const fineIds = [first, second];
+        const submission = await post(
+          '/payments',
+          { ...period, fineIds, expectedAmount: 250.75, paymentMethod: 'cash' },
+          member,
+        ).expect(201);
+        const payment = (submission.body as { data: { id: number } }).data;
+        expect(payment).toMatchObject({
+          billItems: [
+            { name: 'Event fee', amount: 20.25 },
+            { name: 'Entry fee', amount: 30.5 },
+          ],
+        });
+        await expectStatus('pending');
+        await remove('/income-bills/' + first).expect(400);
+        await post('/payments/manual', { userId, fineIds }).expect(400);
+        const change = (status: string) =>
+          request(server)
+            .patch('/payments/' + payment.id + '/status')
+            .set('Authorization', accountant)
+            .send({ status })
+            .expect(200);
+        await change('approved');
+        await expectStatus('paid');
+        await remove('/income-bills/' + first).expect(400);
+        const sheet = (await get(sheetPath)).body as {
+          data: { incomeByHead: object[]; expensesByHead: object[] };
+        };
+        expect(sheet.data).toMatchObject({
+          totalOtherIncome: '174.20',
+          totalFineIncome: '25.00',
+        });
+        expect(sheet.data.incomeByHead).toEqual(
+          expect.arrayContaining([
+            { label: 'Event fee', amount: 20.25 },
+            { label: 'Entry fee', amount: 30.5 },
+          ]),
+        );
+        expect(sheet.data.expensesByHead).toContainEqual({
+          label: 'Supplies',
+          amount: 321.5,
+        });
+        expect((await sheetMember(userId))?.displayAmount).toContain(
+          'Event fee',
+        );
+        const ledger = await get(
+          `/reports/ledger?startDate=${period.year}-01-01&endDate=${period.year}-12-31`,
+        );
+        expect((ledger.body as { incomes: object[] }).incomes).toEqual(
+          expect.arrayContaining([
+            { label: 'Event fee', amount: 20.25 },
+            { label: 'Entry fee', amount: 30.5 },
+          ]),
+        );
+        await change('pending');
+        await expectStatus('pending');
+        expect((await get(sheetPath)).body).toMatchObject({
+          data: { totalOtherIncome: '123.45' },
+        });
+        await change('rejected');
+        await expectStatus('unpaid');
+        await remove('/income-bills/' + first, admin).expect(200);
+        await remove('/income-bills/' + second).expect(200);
       });
     });
   });

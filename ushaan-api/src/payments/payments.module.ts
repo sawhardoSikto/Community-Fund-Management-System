@@ -1,4 +1,3 @@
-import { AccountsModule } from '../accounts/accounts.module';
 import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Payment } from './entities/payment.entity'; // ✅ শুধু Payment
@@ -15,7 +14,6 @@ import { Fine } from '../fines/entities/fine.entity';
 
 @Module({
   imports: [
-    AccountsModule,
     TypeOrmModule.forFeature([
       Payment,
       MemberOpeningBalance,

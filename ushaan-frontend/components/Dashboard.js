@@ -1,13 +1,14 @@
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import {
-  ArrowRight, Banknote, Bell, BriefcaseBusiness, ChartNoAxesCombined, CheckCircle2, CircleDollarSign,
+  ArrowRight, Bell, BriefcaseBusiness, ChartNoAxesCombined, CheckCircle2, CircleDollarSign,
   FileSpreadsheet, FolderKanban, HandCoins, Landmark, LayoutDashboard, ReceiptText,
   ChevronRight, History, Settings, TrendingUp, UsersRound, Vote, Wallet, WalletCards,
 } from 'lucide-react';
 import NoticeBoard from './NoticeBoard';
 import api from '@/lib/api';
-import { FUND_ROLES, ROLE_LABELS } from '@/lib/constants';
+import { billLabel, sections } from '@/lib/accounting';
+import { FUND_ROLES, ROLES, ROLE_LABELS } from '@/lib/constants';
 import ElectionHeader from '@/app/elections/ElectionHeader';
 import { liveInterval } from '@/app/elections/shared';
 
@@ -49,10 +50,10 @@ function ActiveElections({ user }) {
   );
 }
 
-export function PaymentDueBanner({ months, fines = [] }) {
+export function PaymentDueBanner({ role, months, fines = [] }) {
   const monthly = months.reduce((sum, due) => sum + Number(due.amount), 0);
-  const penalties = fines.reduce((sum, fine) => sum + Number(fine.amount), 0);
-  if (monthly + penalties <= 0) return null;
+  const additional = fines.reduce((sum, fine) => sum + Number(fine.amount), 0);
+  if (monthly + additional <= 0) return null;
 
   const monthLabel = months.length === 1
     ? `${period.format(new Date(months[0].year, months[0].month - 1))}-এর`
@@ -64,25 +65,25 @@ export function PaymentDueBanner({ months, fines = [] }) {
         <span className="rounded-xl bg-white p-2.5 text-danger"><ReceiptText size={22} /></span>
         <div>
           <h2 className="text-lg font-bold">
-            আপনার বকেয়া <span className="text-danger">৳ {(monthly + penalties).toLocaleString('bn-BD')}</span>
+            আপনার বকেয়া <span className="text-danger">৳ {(monthly + additional).toLocaleString('bn-BD')}</span>
           </h2>
           <div className="mt-1 flex flex-wrap gap-x-3 text-sm text-muted">
-            {monthly > 0 && <span>{monthLabel} চাঁদা{penalties > 0 && ` ৳ ${monthly.toLocaleString('bn-BD')}`}</span>}
-            {penalties > 0 && <span>{fines.length.toLocaleString('bn-BD')}টি জরিমানা{monthly > 0 && ` ৳ ${penalties.toLocaleString('bn-BD')}`}</span>}
+            {monthly > 0 && <span>{monthLabel} চাঁদা{additional > 0 && ` ৳ ${monthly.toLocaleString('bn-BD')}`}</span>}
+            {additional > 0 && <span>অন্যান্য বিল {fines.length.toLocaleString('bn-BD')}টি{monthly > 0 && ` ৳ ${additional.toLocaleString('bn-BD')}`}</span>}
           </div>
           {fines.length > 0 && (
             <details className="mt-1 text-xs text-muted">
-              <summary className="cursor-pointer font-semibold">জরিমানার বিবরণ</summary>
+              <summary className="cursor-pointer font-semibold">বিলের বিবরণ</summary>
               <ul className="mt-1 space-y-1">
                 {fines.map(fine => (
-                  <li key={fine.id}>{fine.reason} · ৳ {Number(fine.amount).toLocaleString('bn-BD')} ({new Date(fine.createdAt).toLocaleDateString('bn-BD')})</li>
+                  <li key={fine.id}>{billLabel(fine)} · ৳ {Number(fine.amount).toLocaleString('bn-BD')} ({new Date(fine.billDate || fine.createdAt).toLocaleDateString('bn-BD')})</li>
                 ))}
               </ul>
             </details>
           )}
         </div>
       </div>
-      <Link className="action shrink-0" href="/dashboard/member/pay-bill" lang="en">
+      <Link className="action shrink-0" href={role === ROLES.ACCOUNTANT ? sections.receive.path + '?self=1' : '/dashboard/member/pay-bill'} lang="en">
         Pay Now <ArrowRight size={18} />
       </Link>
     </section>
@@ -103,7 +104,7 @@ export function DashboardHeader({ user, dues }) {
         </div>
       </div>
       <ActiveElections user={user} />
-      {dues && <PaymentDueBanner months={dues.data} fines={dues.fines} />}
+      {dues && <PaymentDueBanner role={user.role} months={dues.data} fines={dues.fines} />}
     </>
   );
 }
@@ -125,7 +126,6 @@ export function FundSummary({ data }) {
 const icons = {
   overview: LayoutDashboard, members: UsersRound, 'my-payment': HandCoins,
   fines: ReceiptText, payments: WalletCards,
-  salary: Banknote,
   expenses: CircleDollarSign, settings: Settings, notifications: Bell, audit: History,
 };
 

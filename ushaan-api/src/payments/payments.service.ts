@@ -1,4 +1,4 @@
-import { checkTotal, priceMonths } from './amounts';
+import { allocateBills, checkTotal, priceMonths } from './amounts';
 import { chargeForPeriod } from '../users/subscriptions';
 import {
   byMember,
@@ -7,6 +7,7 @@ import {
   periodKey,
   periodFromKey,
   unpaidPeriods,
+  submittedBillIds,
 } from './coverage';
 import {
   Injectable,
@@ -16,8 +17,6 @@ import {
   Inject,
   forwardRef,
 } from '@nestjs/common';
-import { AccountsService } from '../accounts/accounts.service';
-import { HeadType } from '../accounts/account-head.entity';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, In } from 'typeorm';
 import { SheetsService } from 'src/sheets/sheets.service';
@@ -43,7 +42,6 @@ import { Fine, FineStatus } from '../fines/entities/fine.entity';
 @Injectable()
 export class PaymentsService implements OnModuleInit {
   constructor(
-    private accounts: AccountsService,
     @InjectRepository(Payment)
     private paymentRepo: Repository<Payment>,
     @InjectRepository(MemberOpeningBalance)
@@ -117,7 +115,7 @@ export class PaymentsService implements OnModuleInit {
         (fineOnly && !fineIds.length) ||
         selectedFines.length !== fineIds.length
       )
-        throw new BadRequestException('নির্বাচিত জরিমানা পরিশোধযোগ্য নয়।');
+        throw new BadRequestException('নির্বাচিত বিল পরিশোধযোগ্য নয়।');
 
       const dueMonths = fineOnly
         ? []
@@ -126,41 +124,30 @@ export class PaymentsService implements OnModuleInit {
         user,
         fineOnly ? [] : [...dueMonths, { month: dto.month, year: dto.year }],
       );
-      const fineAmount = selectedFines.reduce(
-        (sum, fine) => sum + Number(fine.amount),
-        0,
-      );
+      const { total, allocation } = allocateBills(selectedFines, !fineOnly);
       const totalAmount = checkTotal(
-        coveredMonths.reduce((sum, m) => sum + m.amount, fineAmount),
+        coveredMonths.reduce((sum, m) => sum + m.amount, total),
         dto.expectedAmount,
       );
-      const fineNoteSuffix = selectedFines.length
-        ? ` Fines covered: ${selectedFines.map((f) => `${f.reason} (${f.amount} ৳)`).join(', ')}`
-        : '';
 
       const payment = this.paymentRepo.create({
         userId,
         month: fineOnly ? currentMonth : dto.month,
         year: fineOnly ? currentYear : dto.year,
         amount: totalAmount,
-        fineAmount,
+        ...allocation,
         paymentMethod: dto.paymentMethod,
         transactionNumber: dto.transactionNumber,
-        note: `${
-          dueMonths.length > 0
-            ? `${dto.note ? `${dto.note}. ` : ''}Due months covered: ${dueMonths.map((d) => `${d.month}/${d.year}`).join(', ')}`
-            : dto.note || ''
-        }${fineNoteSuffix}`,
+        note: dto.note?.trim() || '',
         status: PaymentStatus.PENDING,
         coveredMonths: fineOnly ? null : JSON.stringify(coveredMonths),
-        type: dto.type || 'monthly',
         fineIds: fineIds.length ? JSON.stringify(fineIds) : null,
       });
       await manager.save(payment);
 
       return {
         message: fineOnly
-          ? 'Fine payment submitted'
+          ? 'Bill payment submitted'
           : `Payment submitted (${coveredMonths.length} months)`,
         dueMonths: dueMonths.length,
         totalAmount,
@@ -200,6 +187,7 @@ export class PaymentsService implements OnModuleInit {
       includeFines
         ? manager.find(Fine, {
             where: { userId, status: FineStatus.PENDING },
+            relations: { head: true },
             order: { createdAt: 'ASC' },
           })
         : undefined;
@@ -223,17 +211,7 @@ export class PaymentsService implements OnModuleInit {
     let next = first;
     while (coverage.has(next)) next++;
     // Fines remain pending in the ledger until approval, but cannot be paid twice.
-    const submitted = new Set<number>();
-    for (const payment of payments) {
-      if (payment.status !== PaymentStatus.PENDING || !payment.fineIds)
-        continue;
-      try {
-        const ids: unknown = JSON.parse(payment.fineIds);
-        if (Array.isArray(ids)) ids.forEach((id: number) => submitted.add(id));
-      } catch {
-        // Ignore malformed legacy fine lists.
-      }
-    }
+    const submitted = submittedBillIds(payments);
     const fines = pendingFines?.filter((fine) => !submitted.has(fine.id)) ?? [];
     return { user, first, coverage, next, fines };
   }
@@ -307,6 +285,7 @@ export class PaymentsService implements OnModuleInit {
             paymentDate: true,
             approvedAt: true,
             fineAmount: true,
+            billItems: true,
             head: { id: true, name: true },
             status: true,
             paymentMethod: true,
@@ -364,7 +343,7 @@ export class PaymentsService implements OnModuleInit {
           );
     if (result.affected !== ids.length) {
       throw new BadRequestException(
-        'জরিমানার তথ্য পরিবর্তিত হয়েছে। আবার বিল দেখুন।',
+        'বিলের তথ্য পরিবর্তিত হয়েছে। আবার বিল দেখুন।',
       );
     }
   }
@@ -487,17 +466,11 @@ export class PaymentsService implements OnModuleInit {
     });
   }
 
-  // Payment Receive. Bill receipts are priced on the server. Other income is
-  // posted to an explicit income head and never covers a subscription month.
+  // Payment Receive only settles bills priced on the server.
   async createManualPayment(dto: ManualPaymentDto, addedBy: number) {
     const months = dto.months ?? [];
     const fineIds = dto.fineIds ?? [];
-    const custom = dto.headId != null;
-    if (custom) {
-      if (months.length || fineIds.length || !dto.amount)
-        throw new BadRequestException('আয়ের খাতের জন্য শুধু টাকার পরিমাণ দিন।');
-      await this.accounts.requireHead(dto.headId!, HeadType.INCOME);
-    } else if (!months.length && !fineIds.length) {
+    if (!months.length && !fineIds.length) {
       throw new BadRequestException('অন্তত একটি বিল নির্বাচন করুন।');
     }
 
@@ -511,10 +484,10 @@ export class PaymentsService implements OnModuleInit {
         );
         const selectedFines = fines.filter((f) => fineIds.includes(f.id));
         if (selectedFines.length !== fineIds.length)
-          throw new BadRequestException('নির্বাচিত জরিমানা পরিশোধযোগ্য নয়।');
-        const fineAmount = selectedFines.reduce(
-          (sum, f) => sum + Number(f.amount),
-          0,
+          throw new BadRequestException('নির্বাচিত বিল পরিশোধযোগ্য নয়।');
+        const { total, allocation } = allocateBills(
+          selectedFines,
+          months.length > 0,
         );
         const current = periodKey(capture.month, capture.year);
         const advances = this.advanceKeys(first, current, coverage);
@@ -536,22 +509,19 @@ export class PaymentsService implements OnModuleInit {
           (a, b) => a.year - b.year || a.month - b.month,
         );
         const latest = priced.at(-1) ?? capture;
-        const amount = custom
-          ? dto.amount!
-          : checkTotal(
-              priced.reduce((sum, m) => sum + m.amount, fineAmount),
-              dto.amount,
-            );
+        const amount = checkTotal(
+          priced.reduce((sum, m) => sum + m.amount, total),
+          dto.amount,
+        );
         const approvedAt = dto.paymentDate
           ? new Date(dto.paymentDate)
           : new Date();
         const payment = manager.create(Payment, {
           userId: dto.userId,
-          headId: dto.headId ?? null,
+          ...allocation,
           month: latest.month,
           year: latest.year,
           amount,
-          fineAmount,
           paymentMethod: dto.paymentMethod ?? PaymentMethod.OTHER,
           transactionNumber: dto.transactionNumber,
           status: PaymentStatus.APPROVED,
@@ -563,7 +533,6 @@ export class PaymentsService implements OnModuleInit {
           capturedInYear: capture.year,
           coveredMonths: priced.length ? JSON.stringify(priced) : null,
           fineIds: fineIds.length ? JSON.stringify(fineIds) : null,
-          type: custom ? 'income' : months.length ? 'monthly' : 'fine',
           note: dto.note?.trim() || '',
         });
         await manager.save(payment);
@@ -663,7 +632,9 @@ export class PaymentsService implements OnModuleInit {
       fineId: f.id,
       type: 'fine',
       amount: Number(f.amount),
-      label: `Fine: ${f.reason || 'Penalty'}`,
+      label: [f.head?.name ?? 'জরিমানা', f.reason].filter(Boolean).join(' · '),
+      month: f.month,
+      year: f.year,
     }));
 
     const advances = this.advanceKeys(first, current, coverage).map((key) => {
@@ -748,7 +719,13 @@ export class PaymentsService implements OnModuleInit {
   }
 
   async resetAll() {
-    await this.paymentRepo.query('DELETE FROM payment');
+    // The payment FK alone would leave paid bills with a null receipt.
+    await this.paymentRepo.manager.transaction(async (manager) => {
+      await manager.query(
+        `UPDATE fine SET status = 'pending', "paymentId" = NULL, "paidAt" = NULL WHERE "paymentId" IS NOT NULL`,
+      );
+      await manager.query('DELETE FROM payment');
+    });
   }
 
   async resetOpeningBalances() {
@@ -765,6 +742,7 @@ export class PaymentsService implements OnModuleInit {
         id: true,
         amount: true,
         fineAmount: true,
+        billItems: true,
         type: true,
       },
     });

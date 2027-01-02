@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import api from '@/lib/api';
+import { billLabel } from '@/lib/accounting';
 import { MONTH_NAMES } from '@/lib/constants';
 
 export default function PaymentForm({ dues, onSuccess }) {
@@ -59,6 +60,7 @@ export default function PaymentForm({ dues, onSuccess }) {
           <select id="payment-through" value={monthCount}
             onChange={event => setMonthCount(Number(event.target.value))}
             className="w-full px-3 py-2.5 border border-line rounded-lg text-sm">
+            {fines.length > 0 && <option value={0}>শুধু অন্য বিল পরিশোধ করব</option>}
             {months.map((due, index) => (
               <option key={due.year + '-' + due.month} value={index + 1}>
                 {MONTH_NAMES[due.month - 1]} {due.year} · {(index + 1).toLocaleString('bn-BD')} মাস
@@ -75,7 +77,7 @@ export default function PaymentForm({ dues, onSuccess }) {
 
       {fines.length > 0 && (
         <fieldset className="space-y-2">
-          <legend className="text-sm font-semibold">বকেয়া জরিমানা{months.length > 0 && ' (ঐচ্ছিক)'}</legend>
+          <legend className="text-sm font-semibold">অন্যান্য বকেয়া বিল{months.length > 0 && ' (ঐচ্ছিক)'}</legend>
           {fines.map(fine => (
             <label key={fine.id} className="flex items-center gap-3 p-3 bg-mist rounded-lg text-sm cursor-pointer">
               <input type="checkbox" checked={selectedFineIds.includes(fine.id)}
@@ -84,8 +86,8 @@ export default function PaymentForm({ dues, onSuccess }) {
                   setSelectedFineIds(ids => checked ? [...ids, fine.id] : ids.filter(id => id !== fine.id));
                 }} />
               <span className="flex-1">
-                {fine.reason}
-                <span className="block text-xs text-muted">{new Date(fine.createdAt).toLocaleDateString('bn-BD')}</span>
+                {billLabel(fine)}
+                <span className="block text-xs text-muted">{new Date(fine.billDate || fine.createdAt).toLocaleDateString('bn-BD')}</span>
               </span>
               <strong className="text-danger">৳ {Number(fine.amount).toLocaleString('bn-BD')}</strong>
             </label>
@@ -169,7 +171,7 @@ export default function PaymentForm({ dues, onSuccess }) {
         )}
         {fineTotal > 0 && (
           <div className="flex justify-between gap-2">
-            <span>নির্বাচিত জরিমানা</span>
+            <span>নির্বাচিত বিল</span>
             <span>৳ {fineTotal.toLocaleString('bn-BD')}</span>
           </div>
         )}

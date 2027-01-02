@@ -64,11 +64,6 @@ export class ManualPaymentDto {
   fineIds?: number[];
 
   @IsOptional()
-  @IsInt()
-  @IsPositive()
-  headId?: number;
-
-  @IsOptional()
   @IsNumber({ maxDecimalPlaces: 2 })
   @IsPositive()
   @Max(99999999.99)

@@ -90,3 +90,17 @@ export function unpaidPeriods(
   }
   return periods;
 }
+
+export function submittedBillIds(payments: Payment[]) {
+  const submitted = new Set<number>();
+  for (const payment of payments) {
+    if (payment.status !== PaymentStatus.PENDING || !payment.fineIds) continue;
+    try {
+      const ids: unknown = JSON.parse(payment.fineIds);
+      if (Array.isArray(ids)) ids.forEach((id: number) => submitted.add(id));
+    } catch {
+      // Ignore malformed legacy fine lists.
+    }
+  }
+  return submitted;
+}

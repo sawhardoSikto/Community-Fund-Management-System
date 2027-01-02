@@ -10,6 +10,15 @@ import {
 import { AccountHead } from '../../accounts/account-head.entity';
 import { User } from '../../users/entities/user.entity';
 
+export interface BillItem {
+  id: number;
+  headId: number;
+  name: string;
+  amount: number;
+  month: number;
+  year: number;
+}
+
 export enum PaymentStatus {
   PENDING = 'pending',
   APPROVED = 'approved',
@@ -103,6 +112,10 @@ export class Payment {
 
   @Column({ type: 'decimal', precision: 10, scale: 2, nullable: true })
   fineAmount: number | null;
+
+  // Immutable allocation of a receipt across the selected income heads.
+  @Column({ type: 'jsonb', nullable: true })
+  billItems: BillItem[] | null;
 
   @Column({ type: 'text', nullable: true })
   fineIds!: string | null; // JSON array of fine IDs [1, 2, ...]

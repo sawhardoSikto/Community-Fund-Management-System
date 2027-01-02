@@ -155,12 +155,14 @@ export class UsersService {
         },
       )
       .addSelect('COALESCE(SUM(fine.amount), 0)', 'fineDueAmount')
+      .addSelect('COUNT(fine.headId) > 0', 'hasIncomeBills')
       .groupBy('member.id')
       .orderBy('member.createdAt', 'DESC')
-      .getRawAndEntities<{ fineDueAmount: string }>();
+      .getRawAndEntities<{ fineDueAmount: string; hasIncomeBills: boolean }>();
     // GROUP BY member.id gives one aggregate row per member.
     return entities.map((member, index) => ({
       ...member,
+      hasIncomeBills: raw[index].hasIncomeBills,
       fineDueAmount: Number(raw[index].fineDueAmount),
     }));
   }
