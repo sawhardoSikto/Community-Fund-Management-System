@@ -1,3 +1,4 @@
+import { byMember, indexCoverage, periodKey } from './coverage';
 import { Injectable } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -28,15 +29,25 @@ export class PaymentReminderService {
     const [users, payments] = await Promise.all([
       this.usersService.findRecipients(),
       this.paymentRepo.find({
-        select: { userId: true },
+        select: {
+          userId: true,
+          type: true,
+          coveredMonths: true,
+          month: true,
+          year: true,
+          status: true,
+        },
         where: {
-          month: currentMonth,
-          year: currentYear,
+          type: 'monthly',
           status: In([PaymentStatus.APPROVED, PaymentStatus.PENDING]),
         },
       }),
     ]);
-    const paid = new Set(payments.map((payment) => payment.userId));
+    const current = periodKey(currentMonth, currentYear);
+    const paid = new Set<number>();
+    for (const [userId, rows] of byMember(payments)) {
+      if (indexCoverage(rows).has(current)) paid.add(userId);
+    }
     const recipients = users
       .filter((user) => user.monthlyAmount > 0 && !paid.has(user.id))
       .map((user) => user.id);

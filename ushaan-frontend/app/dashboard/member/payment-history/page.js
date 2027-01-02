@@ -58,11 +58,11 @@ export default function MemberPaymentHistory() {
                   <div className="flex min-w-0 items-center gap-3">
                     <div className={`w-2 h-2 rounded-full shrink-0 ${payment.status === 'approved' ? 'bg-emerald-400' : payment.status === 'pending' ? 'bg-brand' : 'bg-red-400'}`} />
                     <div>
-                      <p className="text-sm font-semibold text-ink">{payment.type === 'fine' && 'জরিমানা · '}{MONTH_NAMES[payment.month - 1]} {payment.year}</p>
+                      <p className="text-sm font-semibold text-ink">{payment.head && payment.head.name + ' · '}{payment.type === 'fine' && 'জরিমানা · '}{MONTH_NAMES[payment.month - 1]} {payment.year}</p>
                       <p className="text-xs text-muted">
                         {payment.paymentMethod === 'bkash' ? 'বিকাশ' :
                           payment.paymentMethod === 'nagad' ? 'নগদ' :
-                            payment.paymentMethod === 'cash' ? 'নগদ অর্থ' : 'কার্ড'}
+                            payment.paymentMethod === 'cash' ? 'নগদ অর্থ' : payment.paymentMethod === 'card' ? 'কার্ড' : 'পেমেন্ট রিসিভ'}
                       </p>
                       {payment.transactionNumber && (
                         <p className="text-xs text-brand font-medium">নম্বর • {payment.transactionNumber}</p>

@@ -5,6 +5,7 @@ import {
   CreateDateColumn,
 } from 'typeorm';
 
+export const INITIAL_SHARE_PRICE = 200;
 export const FUND_ROLES = [
   'admin',
   'general_secretary',
@@ -37,8 +38,14 @@ export class User {
   })
   role: string;
 
-  @Column({ type: 'int', default: 200 })
-  monthlyAmount: number; // 200 বা 400
+  @Column({ type: 'int', default: INITIAL_SHARE_PRICE })
+  monthlyAmount: number;
+
+  @Column({ type: 'int', nullable: true })
+  shareCount: number;
+
+  @Column({ type: 'jsonb', default: {}, select: false })
+  chargeHistory: Record<string, number>;
 
   @Column({ nullable: true, select: false })
   nid: string;

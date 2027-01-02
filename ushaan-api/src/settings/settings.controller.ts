@@ -1,3 +1,5 @@
+import { IsPublic } from '../auth/public.decorator';
+import { ShareSettingsDto } from './dto/share-settings.dto';
 import { SUPER_ADMIN } from '../users/entities/user.entity';
 import type { AuthenticatedRequest } from '../auth/authenticated-request';
 import {
@@ -18,6 +20,18 @@ import { RolesGuard } from '../auth/roles.guard';
 @UseGuards(RolesGuard)
 export class SettingsController {
   constructor(private settingsService: SettingsService) {}
+
+  @IsPublic()
+  @Get('shares')
+  getShares() {
+    return this.settingsService.getShareSettings();
+  }
+
+  @Post('shares')
+  @Roles(SUPER_ADMIN)
+  setShares(@Body() dto: ShareSettingsDto) {
+    return this.settingsService.setSharePrice(dto.sharePrice);
+  }
 
   @Get()
   getSettings() {

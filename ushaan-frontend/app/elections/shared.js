@@ -2,6 +2,7 @@ export const labels = { open: 'ভোট চলছে', draft: 'খসড়া', c
 export const liveInterval = active => active ? 10000 : 30000;
 
 export const bn = value => value.toLocaleString('bn-BD', { maximumFractionDigits: 1 });
+export const positionKey = name => name.trim().replace(/\s+/g, ' ').normalize().toLowerCase();
 
 const dhakaTime = new Intl.DateTimeFormat('bn-BD', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Dhaka',

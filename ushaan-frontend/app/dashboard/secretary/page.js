@@ -94,7 +94,7 @@ export default function SecretaryDashboard() {
                       <div key={p.id} className="flex items-center justify-between px-4 py-3 bg-mist rounded-lg">
                         <div>
                           <p className="text-sm font-semibold text-ink">{MONTH_NAMES[p.month - 1]} {p.year}</p>
-                          <p className="text-xs text-muted">{p.paymentMethod}</p>
+                          <p className="text-xs text-muted">{p.head?.name || (p.paymentMethod === 'other' ? 'পেমেন্ট রিসিভ' : p.paymentMethod)}</p>
                           {p.transactionNumber && <p className="text-xs text-brand">নম্বর • {p.transactionNumber}</p>}
                         </div>
                         <div className="text-right">
@@ -130,7 +130,7 @@ export default function SecretaryDashboard() {
                     </div>
                     <div className="flex items-center justify-between sm:justify-start sm:flex-col sm:items-end gap-2 w-full sm:w-auto shrink-0 border-t border-line sm:border-0 pt-2 sm:pt-0">
                       <span className="text-xs font-semibold px-2 py-0.5 bg-sand text-brand rounded-lg">{ROLE_LABELS[u.role]}</span>
-                      <p className="text-xs text-muted">{u.monthlyAmount} ৳/মাস</p>
+                      <p className="text-xs text-muted">{u.shareCount}x · {u.monthlyAmount} ৳/মাস</p>
                     </div>
                   </div>
                 ))}

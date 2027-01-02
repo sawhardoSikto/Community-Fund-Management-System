@@ -39,6 +39,7 @@ export function indexCoverage(payments: Payment[]) {
       payment.status !== PaymentStatus.PENDING
     )
       continue;
+    if (payment.type === 'income') continue;
     let covered: Period[] = [];
     if (payment.coveredMonths) {
       try {

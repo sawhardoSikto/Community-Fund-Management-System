@@ -5,8 +5,11 @@ import {
   MinLength,
   IsOptional,
   IsInt,
+  ValidateIf,
+  IsPositive,
+  Max,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform } from 'class-transformer';
 
 export class RegisterDto {
   @IsString()
@@ -28,8 +31,12 @@ export class RegisterDto {
   @IsOptional()
   nid?: string;
 
+  @ValidateIf((_, value) => value !== undefined)
   @IsInt()
-  @IsOptional()
-  @Type(() => Number)
-  monthlyAmount?: number; // 200 বা 400, default 200
+  @IsPositive()
+  @Max(99999999)
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value,
+  )
+  shareCount?: number;
 }

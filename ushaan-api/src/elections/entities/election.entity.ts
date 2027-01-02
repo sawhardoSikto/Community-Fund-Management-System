@@ -5,6 +5,18 @@ export type Candidate = Pick<User, 'id' | 'name' | 'photoUrl'>;
 export type Position = { name: string; candidates: Candidate[] };
 
 @Entity()
+export class ElectionPosition {
+  @PrimaryGeneratedColumn()
+  id: number;
+
+  @Column()
+  name: string;
+
+  @Column({ unique: true, select: false })
+  normalizedName: string;
+}
+
+@Entity()
 export class Election {
   @PrimaryGeneratedColumn()
   id: number;

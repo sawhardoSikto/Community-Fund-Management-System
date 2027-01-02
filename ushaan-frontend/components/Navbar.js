@@ -6,6 +6,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { ChevronDown, LayoutDashboard, LogOut, Menu, UserRound, X } from 'lucide-react';
 import { FUND_ROLES, ROLE_LABELS, dashboardPath, canManageProjects } from '@/lib/constants';
+import { accountingRoles, hubPath } from '@/lib/accounting';
 import { useSession } from '@/lib/session';
 import UserAvatar from './UserAvatar';
 import { NotificationBell } from './Notifications';
@@ -21,6 +22,7 @@ export default function Navbar() {
   const dashboard = dashboardPath(user?.role);
   const links = user ? [
     [dashboard, 'ড্যাশবোর্ড'],
+    ...(accountingRoles.includes(user.role) ? [[hubPath, 'Accounting Hub']] : []),
     ...(user.role === 'member' ? [['/dashboard/member/pay-bill', 'পেমেন্ট করুন']] : []),
     ...(FUND_ROLES.includes(user.role) ? [['/dashboard/member/payment-history', 'পেমেন্ট ইতিহাস']] : []),
     ...(canManageProjects(user.role) ? [['/projects', 'প্রজেক্ট']] : []),
@@ -56,7 +58,7 @@ export default function Navbar() {
         </Link>
         <div className={`nav-links ${panel === 'links' ? 'open' : ''}`}>
           {links.map(([url, title]) => (
-            <Link key={url} href={url} aria-current={path === url ? 'page' : undefined} onClick={close}>{title}</Link>
+            <Link key={url} href={url} aria-current={path === url || (url === hubPath && path.startsWith(hubPath + '/')) ? 'page' : undefined} onClick={close}>{title}</Link>
           ))}
         </div>
         <div className="flex items-center gap-2 sm:gap-4">

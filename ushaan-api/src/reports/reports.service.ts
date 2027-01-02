@@ -1,3 +1,4 @@
+import { receiptAmounts } from '../payments/amounts';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -37,15 +38,20 @@ export class ReportsService {
             approvedAt: true,
             createdAt: true,
             amount: true,
-            coveredMonths: true,
+            fineAmount: true,
             type: true,
-            fineIds: true,
-            user: { monthlyAmount: true },
+            head: { name: true },
           },
-          relations: { user: true },
+          relations: { head: true },
         }),
         this.expenseRepo.find({
-          select: { date: true, category: true, amount: true },
+          select: {
+            date: true,
+            category: true,
+            amount: true,
+            head: { name: true },
+          },
+          relations: { head: true },
         }),
         this.ptxRepo.find({ select: { date: true, type: true, amount: true } }),
         this.salaryRepo.find({ select: { createdAt: true, amount: true } }),
@@ -116,31 +122,19 @@ export class ReportsService {
     let monthlyIncome = 0;
     let fineIncome = 0;
 
+    const otherIncome = new Map<string, number>();
     for (const p of incomesPeriod) {
-      const coveredMonths = p.coveredMonths
-        ? (JSON.parse(p.coveredMonths) as unknown[])
-        : [];
-
-      if (coveredMonths.length > 0) {
-        const monthlyAmount = p.user?.monthlyAmount || 200;
-        const monthlyTotal = coveredMonths.length * monthlyAmount;
-        const finePart = Number(p.amount) - monthlyTotal;
-
-        monthlyIncome += monthlyTotal;
-        if (finePart > 0) {
-          fineIncome += finePart;
-        }
+      const { contribution, fine } = receiptAmounts(p);
+      if (p.type === 'income') {
+        const label = p.head?.name ?? 'Other income';
+        otherIncome.set(label, (otherIncome.get(label) ?? 0) + contribution);
       } else {
-        // Fallback for old payments
-        if (p.type === 'monthly') {
-          monthlyIncome += Number(p.amount);
-        } else if (p.type === 'fine' || p.fineIds) {
-          fineIncome += Number(p.amount);
-        } else {
-          monthlyIncome += Number(p.amount); // Default to monthly if unknown
-        }
+        monthlyIncome += contribution;
+        fineIncome += fine;
       }
     }
+    for (const [label, amount] of otherIncome)
+      groupedIncomes.push({ label, amount });
 
     if (monthlyIncome > 0)
       groupedIncomes.push({
@@ -167,12 +161,12 @@ export class ReportsService {
 
     // Group Expenses
     const groupedExpenses: { label: string; amount: number }[] = [];
-    const groupedExpMap: { [key: string]: number } = {};
+    const groupedExpMap = new Map<string, number>();
     expensesPeriod.forEach((e) => {
-      const cat = e.category || 'Other';
-      groupedExpMap[cat] = (groupedExpMap[cat] || 0) + Number(e.amount);
+      const cat = e.head?.name ?? e.category;
+      groupedExpMap.set(cat, (groupedExpMap.get(cat) ?? 0) + Number(e.amount));
     });
-    for (const [cat, amt] of Object.entries(groupedExpMap)) {
+    for (const [cat, amt] of groupedExpMap) {
       groupedExpenses.push({ label: `Expense: ${cat}`, amount: amt });
     }
 

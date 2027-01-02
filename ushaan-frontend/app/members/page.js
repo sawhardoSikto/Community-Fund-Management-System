@@ -10,19 +10,20 @@ export default function MembersPage() {
   const { rows, loading, error, retry } = useList('/users?view=directory');
   const [search, setSearch] = useState('');
   const [filterRole, setFilterRole] = useState('all');
-  const [filterAmount, setFilterAmount] = useState('all');
+  const [filterShares, setFilterShares] = useState('all');
 
   if (loading) return <PageLoading />;
   if (error) return <LoadError retry={retry} />;
 
   const users = rows.filter(u => u.isApproved && u.role !== ROLES.SUPER_ADMIN);
+  const amounts = new Map(users.map(u => [u.shareCount, u.monthlyAmount]));
   const query = search.toLowerCase();
   const filtered = users.filter(u => {
     const matchSearch = u.name?.toLowerCase().includes(query) ||
       u.email?.toLowerCase().includes(query) ||
       u.phone?.includes(search);
     const matchRole = filterRole === 'all' || u.role === filterRole;
-    const matchAmount = filterAmount === 'all' || String(u.monthlyAmount) === filterAmount;
+    const matchAmount = filterShares === 'all' || String(u.shareCount) === filterShares;
     return matchSearch && matchRole && matchAmount;
   });
 
@@ -74,11 +75,12 @@ export default function MembersPage() {
             <option value="general_secretary">সাধারণ সম্পাদক</option>
             <option value="accountant">হিসাবরক্ষক</option>
           </select>
-          <select aria-label="মাসিক চাঁদা" value={filterAmount} onChange={e => setFilterAmount(e.target.value)}
+          <select aria-label="মাসিক চাঁদা" value={filterShares} onChange={e => setFilterShares(e.target.value)}
             className="px-3 py-2.5 bg-white border border-line rounded-lg text-ink text-sm focus:outline-none focus:border-brand transition-colors w-full sm:w-auto">
-            <option value="all">সব চাঁদা</option>
-            <option value="200">১X (২০০ ৳)</option>
-            <option value="400">২X (৪০০ ৳)</option>
+            <option value="all">সব শেয়ার</option>
+            {[...amounts.keys()].sort((a, b) => a - b).map(n => (
+              <option key={n} value={n}>{n}x ({amounts.get(n)} ৳)</option>
+            ))}
           </select>
         </div>
 
@@ -126,7 +128,7 @@ export default function MembersPage() {
                   }`}>
                     {ROLE_LABELS[u.role]}
                   </span>
-                  <p className="text-xs text-muted font-mono">{u.monthlyAmount} ৳/মাস</p>
+                  <p className="text-xs text-muted font-mono">{u.shareCount}x · {u.monthlyAmount} ৳/মাস</p>
                 </div>
               </div>
             ))}

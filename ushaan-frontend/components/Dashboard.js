@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import {
-  ArrowRight, Banknote, Bell, BriefcaseBusiness, ChartNoAxesCombined, CheckCircle2, CircleDollarSign, ClipboardPenLine,
+  ArrowRight, Banknote, Bell, BriefcaseBusiness, ChartNoAxesCombined, CheckCircle2, CircleDollarSign,
   FileSpreadsheet, FolderKanban, HandCoins, Landmark, LayoutDashboard, ReceiptText,
   ChevronRight, History, Settings, TrendingUp, UsersRound, Vote, Wallet, WalletCards,
 } from 'lucide-react';
@@ -17,7 +17,7 @@ const metrics = [
   ['totalInvested', 'বিনিয়োগকৃত', BriefcaseBusiness],
   ['totalProfit', 'নিট লাভ/ক্ষতি', TrendingUp],
 ];
-const number = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
+const number = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 });
 const period = new Intl.DateTimeFormat('bn-BD', { month: 'long', year: 'numeric' });
 
 function ActiveElections({ user }) {
@@ -49,7 +49,7 @@ function ActiveElections({ user }) {
   );
 }
 
-function PaymentDueBanner({ months, fines = [] }) {
+export function PaymentDueBanner({ months, fines = [] }) {
   const monthly = months.reduce((sum, due) => sum + Number(due.amount), 0);
   const penalties = fines.reduce((sum, fine) => sum + Number(fine.amount), 0);
   if (monthly + penalties <= 0) return null;
@@ -125,7 +125,7 @@ export function FundSummary({ data }) {
 const icons = {
   overview: LayoutDashboard, members: UsersRound, 'my-payment': HandCoins,
   fines: ReceiptText, payments: WalletCards,
-  manual: ClipboardPenLine, salary: Banknote,
+  salary: Banknote,
   expenses: CircleDollarSign, settings: Settings, notifications: Bell, audit: History,
 };
 

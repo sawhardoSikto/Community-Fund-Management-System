@@ -1,3 +1,4 @@
+import { AccountsModule } from '../accounts/accounts.module';
 import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Expense } from './entities/expense.entity';
@@ -8,6 +9,7 @@ import { SheetsModule } from '../sheets/sheets.module';
 
 @Module({
   imports: [
+    AccountsModule,
     TypeOrmModule.forFeature([Expense, MonthlySheet]),
     forwardRef(() => SheetsModule),
   ],

@@ -35,6 +35,7 @@ export default function PaymentForm({ dues, onSuccess }) {
     try {
       await api.post('/payments', {
         ...form,
+        expectedAmount: Number(total.toFixed(2)),
         month,
         year,
         type: selectedMonth ? 'monthly' : 'fine',

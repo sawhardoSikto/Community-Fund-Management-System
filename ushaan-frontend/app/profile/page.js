@@ -113,17 +113,8 @@ export default function ProfilePage() {
   const fineDue = pendingFines.reduce((sum, fine) => sum + Number(fine.amount), 0);
   const totalDue = monthlyDue + fineDue;
 
-  // ✅ Share & Entitlement calculations (Fixed at 200 = 1x, 400 = 2x)
-  const BASE_SHARE_AMOUNT = 200;
-  const validUsers = allUsers.filter(u => u.isApproved);
-
-  const totalShares = validUsers.reduce((sum, u) => {
-    const amount = Number(u.monthlyAmount) || BASE_SHARE_AMOUNT;
-    return sum + (amount / BASE_SHARE_AMOUNT);
-  }, 0);
-
-  const myAmount = Number(profile?.monthlyAmount) || BASE_SHARE_AMOUNT;
-  const myShares = myAmount / BASE_SHARE_AMOUNT;
+  const totalShares = allUsers.reduce((sum, u) => sum + u.shareCount, 0);
+  const myShares = profile?.shareCount ?? 0;
 
   const totalAsset = overallStatus?.totalAsset ? Number(overallStatus.totalAsset) : 0;
   const valuePerShare = totalShares > 0 ? totalAsset / totalShares : 0;

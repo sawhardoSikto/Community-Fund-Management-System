@@ -16,12 +16,14 @@ import {
   ValidateNested,
 } from 'class-validator';
 
-class PositionDto {
+export class ElectionPositionDto {
   @IsString()
   @Matches(/\S/, { message: 'পদের নাম লিখুন।' })
   @MaxLength(80)
   name: string;
+}
 
+class PositionDto extends ElectionPositionDto {
   @IsArray()
   @ArrayNotEmpty({ message: 'প্রতি পদে অন্তত একজন প্রার্থী বাছাই করুন।' })
   @ArrayUnique({ message: 'একই পদে একই প্রার্থী দুবার দেওয়া যাবে না।' })

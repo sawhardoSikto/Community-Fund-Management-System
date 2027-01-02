@@ -5,6 +5,11 @@ import {
   periodKey,
 } from '../payments/coverage';
 import type { SessionUser } from '../auth/authenticated-request';
+import {
+  chargeForPeriod,
+  chargeHistoryUpdate,
+  monthlyCharge,
+} from './subscriptions';
 import { UpdateUserDto } from './dto/update-user.dto';
 import {
   BadRequestException,
@@ -12,7 +17,7 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Not, Repository } from 'typeorm';
+import { EntityManager, In, Not, Repository } from 'typeorm';
 import { FUND_ROLES, SUPER_ADMIN, User } from './entities/user.entity';
 import { Fine, FineStatus } from '../fines/entities/fine.entity';
 import { Payment, PaymentStatus } from '../payments/entities/payment.entity';
@@ -64,6 +69,21 @@ export class UsersService {
     return this.userRepo.findOne({ where: { id, role: In(FUND_ROLES) } });
   }
 
+  findBillingMember(id: number, transaction?: EntityManager) {
+    const query = (transaction ?? this.userRepo.manager).createQueryBuilder(
+      User,
+      'member',
+    );
+    if (transaction) query.setLock('pessimistic_write');
+    return query
+      .addSelect('member.chargeHistory')
+      .where(
+        'member.id = :id AND member.role IN (:...roles) AND member.isApproved = true',
+        { id, roles: FUND_ROLES },
+      )
+      .getOne();
+  }
+
   findRecipients() {
     return this.userRepo.find({
       where: { role: In(FUND_ROLES) },
@@ -80,7 +100,7 @@ export class UsersService {
       where: { isApproved: true, role: In(FUND_ROLES) },
       select:
         view === 'shares'
-          ? { isApproved: true, monthlyAmount: true }
+          ? { isApproved: true, shareCount: true }
           : {
               id: true,
               name: true,
@@ -88,6 +108,7 @@ export class UsersService {
               phone: true,
               role: true,
               monthlyAmount: true,
+              shareCount: true,
               isApproved: true,
               isVerified: true,
               photoUrl: true,
@@ -107,6 +128,8 @@ export class UsersService {
         'member.name',
         'member.role',
         'member.monthlyAmount',
+        'member.shareCount',
+        'member.chargeHistory',
         'member.isApproved',
         'member.createdAt',
       ])
@@ -169,7 +192,7 @@ export class UsersService {
     const now = new Date();
     const end = periodKey(now.getMonth() + 1, now.getFullYear());
 
-    const results = members.map((user) => {
+    const results = members.map(({ chargeHistory, ...user }) => {
       if (!user.isApproved)
         return { ...user, monthlyDueAmount: 0, fineDueAmount: 0, dueAmount: 0 };
       const start = dueStart(
@@ -178,11 +201,13 @@ export class UsersService {
         settings,
       );
       const covered = indexCoverage(paymentsByUser.get(user.id) ?? []);
-      let unpaid = 0;
+      const pricing = { chargeHistory, monthlyAmount: user.monthlyAmount };
+      let monthlyDueAmount = 0;
       for (let key = periodKey(start.month, start.year); key <= end; key++) {
-        if (!covered.has(key)) unpaid++;
+        if (!covered.has(key))
+          monthlyDueAmount += chargeForPeriod(pricing, key);
       }
-      const monthlyDueAmount = unpaid * Number(user.monthlyAmount || 0);
+
       return {
         ...user,
         monthlyDueAmount,
@@ -207,8 +232,16 @@ export class UsersService {
   }
 
   async create(data: Partial<User>): Promise<User> {
-    const user = this.userRepo.create(data);
-    return this.userRepo.save(user);
+    return this.userRepo.manager.transaction(async (manager) => {
+      const price = await this.settingsService.lockedSharePrice(manager);
+      const shareCount = data.shareCount ?? 1;
+      const user = manager.create(User, {
+        ...data,
+        shareCount,
+        monthlyAmount: monthlyCharge(shareCount, price),
+      });
+      return manager.save(user);
+    });
   }
 
   async saveOtp(userId: number, otp: string, expiry: Date) {
@@ -243,22 +276,39 @@ export class UsersService {
 
   async manageUser(id: number, changes: UpdateUserDto, actor: SessionUser) {
     if (!Object.keys(changes).length) throw new BadRequestException();
-    if (changes.isSuspended !== undefined && actor.role !== SUPER_ADMIN) {
+    if (
+      (changes.isSuspended !== undefined || changes.shareCount !== undefined) &&
+      actor.role !== SUPER_ADMIN
+    ) {
       throw new ForbiddenException();
     }
     if (actor.id === id && changes.role && changes.role !== actor.role) {
       throw new ForbiddenException('নিজের অনুমতি পরিবর্তন করা যাবে না।');
     }
     // Apply the role restriction in the write itself, even during a promotion.
-    const result = await this.userRepo.update(
-      { id, role: Not(SUPER_ADMIN) },
-      {
-        ...changes,
-        ...(changes.isSuspended || (changes.role && actor.id !== id)
-          ? { sessionVersion: () => '"sessionVersion" + 1' }
-          : {}),
-      },
-    );
+    const result = await this.userRepo.manager.transaction(async (manager) => {
+      const shareChange =
+        changes.shareCount === undefined
+          ? {}
+          : {
+              monthlyAmount: monthlyCharge(
+                changes.shareCount,
+                await this.settingsService.lockedSharePrice(manager),
+              ),
+              chargeHistory: chargeHistoryUpdate(),
+            };
+      return manager.update(
+        User,
+        { id, role: Not(SUPER_ADMIN) },
+        {
+          ...changes,
+          ...shareChange,
+          ...(changes.isSuspended || (changes.role && actor.id !== id)
+            ? { sessionVersion: () => '"sessionVersion" + 1' }
+            : {}),
+        },
+      );
+    });
     if (!result.affected) throw new ForbiddenException();
     return this.findFundMember(id);
   }

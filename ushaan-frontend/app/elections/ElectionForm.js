@@ -2,17 +2,19 @@ import { useState } from 'react';
 import { ArrowLeft, Check, Plus, Search, Trash2, X } from 'lucide-react';
 import PageLoading, { LoadError } from '@/components/PageLoading';
 import UserAvatar from '@/components/UserAvatar';
+import { PositionSettings, useElectionPositions } from '@/components/VoteSettings';
 import api from '@/lib/api';
 import { ROLE_LABELS } from '@/lib/constants';
 import { useList } from '@/lib/useList';
-import { bn, errorMessage } from './shared';
+import { bn, errorMessage, positionKey } from './shared';
 
-function PositionField({ index, position, members, onChange, onRemove }) {
+function PositionField({ index, position, members, options, selected, onChange, onRemove }) {
   const [search, setSearch] = useState('');
   const term = search.trim().toLowerCase();
   const visible = members.filter(m => m.name.toLowerCase().includes(term) ||
     String(m.id).includes(term) || bn(m.id).includes(term));
   const { name, candidateIds } = position;
+  const current = positionKey(name);
 
   function toggle(id) {
     onChange({ candidateIds: candidateIds.includes(id)
@@ -29,9 +31,16 @@ function PositionField({ index, position, members, onChange, onRemove }) {
           </button>
         )}
       </div>
-      <input id={'position-' + index} className="auth-input" list="committee-positions"
-        required maxLength={80} value={name} placeholder="পদের নাম লিখুন বা বাছাই করুন"
-        onChange={e => onChange({ name: e.target.value })} />
+      <select id={'position-' + index} className="auth-input" required
+        value={options.find(p => p.key === current)?.name || ''}
+        onChange={e => onChange({ name: e.target.value })}>
+        <option value="" disabled>পদবি বাছাই করুন</option>
+        {options.map(option => (
+          <option key={option.id} value={option.name} disabled={selected.has(option.key) && option.key !== current}>
+            {option.name}
+          </option>
+        ))}
+      </select>
       <div className="flex flex-wrap items-center justify-between mt-5 mb-2 gap-2">
         <p className="font-semibold text-sm">প্রার্থী বাছাই করুন</p>
         <span className="text-brand text-xs font-semibold">{bn(candidateIds.length)} জন নির্বাচিত</span>
@@ -76,19 +85,22 @@ function PositionField({ index, position, members, onChange, onRemove }) {
 
 export default function ElectionForm({ draft, onCancel, onSaved }) {
   const { rows: members, loading, error, retry } = useList('/elections/candidates');
+  const catalog = useElectionPositions();
   const [title, setTitle] = useState(draft?.title || '');
   const [positions, setPositions] = useState(() => draft?.positions.map((p, key) => ({
     key, name: p.name, candidateIds: p.candidates.map(c => c.id),
   })) || [{ key: 0, name: '', candidateIds: [] }]);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
+  const selected = new Set(positions.map(p => positionKey(p.name)));
+  const options = catalog.rows.map(row => ({ ...row, key: positionKey(row.name) }));
 
   async function save(event) {
     event.preventDefault();
     if (!title.trim()) return setProblem('নির্বাচনের নাম লিখুন।');
     const entries = positions.map(p => ({ name: p.name.trim(), candidateIds: p.candidateIds }));
     for (const [index, entry] of entries.entries()) {
-      if (!entry.name) return setProblem(`পদ ${bn(index + 1)} এর নাম লিখুন।`);
+      if (!entry.name) return setProblem(`পদ ${bn(index + 1)} এর পদবি বাছাই করুন।`);
       if (!entry.candidateIds.length) return setProblem(`“${entry.name}” পদে অন্তত একজন প্রার্থী বাছাই করুন।`);
       if (entry.candidateIds.some(id => !members.some(m => m.id === id))) {
         return setProblem(`“${entry.name}” পদ থেকে অনুপলব্ধ সদস্যকে বাদ দিন।`);
@@ -106,6 +118,10 @@ export default function ElectionForm({ draft, onCancel, onSaved }) {
     }
   }
 
+  const pending = loading || catalog.initialLoading;
+  const failed = error || catalog.error;
+  const ready = !pending && !failed;
+
   return (
     <div className="max-w-3xl mx-auto">
       <button className="text-link text-sm mb-4" onClick={onCancel} disabled={busy}>
@@ -113,9 +129,17 @@ export default function ElectionForm({ draft, onCancel, onSaved }) {
       </button>
       <h1>{draft ? 'খসড়া সম্পাদনা' : 'নতুন নির্বাচন'}</h1>
       <p className="text-sm mt-1 text-muted mb-6">পদ ও প্রার্থী বেছে খসড়া সংরক্ষণ করুন। যাচাই করে ভোট শুরু করলে সদস্যরা ব্যালট দেখতে পাবেন।</p>
-      {loading ? <PageLoading /> : error ? <LoadError retry={retry} /> : !members.length ? (
+      {pending && <PageLoading />}
+      {!pending && failed && <LoadError retry={error ? retry : catalog.retry} />}
+      {ready && (
+        <div className="mb-4">
+          <PositionSettings catalog={catalog} initiallyOpen={!catalog.rows.length} />
+        </div>
+      )}
+      {ready && !members.length && (
         <p className="panel p-6">প্রার্থী বাছাই করার জন্য কোনো সক্রিয় সদস্য নেই।</p>
-      ) : (
+      )}
+      {ready && members.length > 0 && options.length > 0 && (
         <form onSubmit={save}>
           <fieldset disabled={busy} className="space-y-4 min-w-0">
             <label className="panel block p-6">
@@ -123,17 +147,12 @@ export default function ElectionForm({ draft, onCancel, onSaved }) {
               <input className="auth-input mt-2" required maxLength={150} placeholder="যেমন, বার্ষিক কমিটি নির্বাচন ২০২৭"
                 value={title} onChange={e => setTitle(e.target.value)} />
             </label>
-            <datalist id="committee-positions">
-              <option value={ROLE_LABELS.admin} />
-              <option value={ROLE_LABELS.general_secretary} />
-              <option value={ROLE_LABELS.accountant} />
-            </datalist>
             {positions.map((position, index) => (
-              <PositionField key={position.key} {...{ index, position, members }}
+              <PositionField key={position.key} {...{ index, position, members, selected, options }}
                 onChange={patch => setPositions(positions.map(p => p === position ? { ...p, ...patch } : p))}
                 onRemove={positions.length > 1 ? () => setPositions(positions.filter(p => p !== position)) : null} />
             ))}
-            {positions.length < 50 && (
+            {positions.length < Math.min(50, catalog.rows.length) && (
               <button type="button" className="text-link w-full rounded-xl p-3 border border-dashed border-brand/50 hover:bg-mint"
                 onClick={() => setPositions([...positions, { key: positions.at(-1).key + 1, name: '', candidateIds: [] }])}>
                 <Plus size={18} /> আরেকটি পদ যোগ করুন

@@ -2,6 +2,9 @@ import {
   Equals,
   IsBoolean,
   IsIn,
+  IsInt,
+  IsPositive,
+  Max,
   IsNotEmpty,
   IsString,
   ValidateIf,
@@ -24,8 +27,10 @@ export class UpdateUserDto {
   role?: string;
 
   @ValidateIf((_, value) => value !== undefined)
-  @IsIn([200, 400])
-  monthlyAmount?: number;
+  @IsInt()
+  @IsPositive()
+  @Max(99999999)
+  shareCount?: number;
 
   @ValidateIf((_, value) => value !== undefined)
   @Equals(true)

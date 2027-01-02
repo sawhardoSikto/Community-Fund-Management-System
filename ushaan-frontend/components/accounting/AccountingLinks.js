@@ -1,0 +1,31 @@
+import Link from 'next/link';
+import { ArrowRight, FolderTree, HandCoins, ReceiptText } from 'lucide-react';
+import { sections } from '@/lib/accounting';
+
+const icons = { chart: FolderTree, receive: HandCoins, expense: ReceiptText };
+
+export default function AccountingLinks({ quick = false }) {
+  return (
+    <section>
+      {quick && <h2 className="font-bold mb-3">দ্রুত কাজ</h2>}
+      <div className={'grid gap-3 ' + (quick ? 'sm:grid-cols-2' : 'lg:grid-cols-3')}>
+        {(quick ? ['receive', 'expense'] : Object.keys(sections)).map(key => {
+          const { title, path, detail } = sections[key];
+          const Icon = icons[key];
+          return (
+            <Link key={key} href={path} className="panel group p-5 flex items-center gap-3">
+              <span className={'rounded-xl p-3 ' + (key === 'expense' ? 'bg-sand text-amber-800' : 'bg-mint text-brand')}>
+                <Icon size={24} />
+              </span>
+              <span>
+                <strong lang="en" className="text-pine">{quick && key === 'receive' ? 'Payment Receive' : title}</strong>
+                <span className="block text-sm text-muted mt-1">{detail}</span>
+              </span>
+              <ArrowRight className="ml-auto text-muted group-hover:text-brand shrink-0" size={18} />
+            </Link>
+          );
+        })}
+      </div>
+    </section>
+  );
+}

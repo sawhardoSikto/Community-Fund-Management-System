@@ -12,7 +12,9 @@ const actions = {
   'change-role': 'ভূমিকা পরিবর্তন',
   'PATCH /users/:id': 'সদস্যের তথ্য পরিবর্তন',
   'DELETE /users/:id': 'সদস্য মুছে ফেলা',
-  'POST /payments/manual': 'ম্যানুয়াল পেমেন্ট',
+  'POST /payments/manual': 'পেমেন্ট গ্রহণ',
+  'POST /settings/shares': 'শেয়ারপ্রতি মাসিক চাঁদা পরিবর্তন',
+  'POST /account-heads': 'হিসাবের খাত তৈরি',
   'PATCH /payments/:id/status': 'পেমেন্টের অবস্থা পরিবর্তন',
   'POST /payments/opening-balance': 'সদস্যের প্রারম্ভিক ব্যালেন্স পরিবর্তন',
   'POST /settings/opening-balance': 'তহবিলের প্রারম্ভিক ব্যালেন্স পরিবর্তন',
@@ -24,6 +26,7 @@ const actions = {
   'PATCH /notices/:id': 'নোটিশ পরিবর্তন',
   'DELETE /notices/:id': 'নোটিশ মুছে ফেলা',
   'POST /elections': 'নির্বাচনের খসড়া তৈরি',
+  'POST /elections/positions': 'নির্বাচনের পদবি তৈরি',
   'PATCH /elections/:id': 'নির্বাচনের খসড়া সম্পাদনা',
   'DELETE /elections/:id': 'নির্বাচন মুছে ফেলা',
   'DELETE /elections/:id/notifications': 'নির্বাচনের নোটিফিকেশন মুছে ফেলা',
@@ -44,7 +47,7 @@ const actions = {
   'DELETE /salaries/reset': 'সব বেতন রিসেট',
   'DELETE /payments/reset': 'সব পেমেন্ট রিসেট',
   'DELETE /payments/opening-balances/reset': 'সদস্যদের সব প্রারম্ভিক ব্যালেন্স রিসেট',
-  'DELETE /settings/reset': 'সেটিংস রিসেট',
+  'DELETE /settings/reset': 'প্রারম্ভিক ব্যালেন্স রিসেট',
   'DELETE /expenses/reset/all': 'সব সাধারণ খরচ রিসেট',
 };
 

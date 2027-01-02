@@ -57,7 +57,7 @@ const handleDownloadPDF = useReactToPrint({
   }
 
  const totalIncome =
-  Number(sheet.totalMemberIncome) +
+  Number(sheet.totalMemberIncome) + Number(sheet.totalOtherIncome || 0) +
   Number(sheet.totalFineIncome || 0) +
   Number(sheet.totalProjectIncome) +
   Number(sheet.totalCapitalReturn || 0);
@@ -194,6 +194,12 @@ const totalExpense =
         +{Number(sheet.totalFineIncome || 0).toFixed(0)} ৳
       </td>
     </tr>
+    {Number(sheet.totalOtherIncome) > 0 && <tr>
+      <td className="border p-2">অন্যান্য আয়</td>
+      <td className="border p-2 text-right">
+        +{Number(sheet.totalOtherIncome || 0)} ৳
+      </td>
+    </tr>}
 
     <tr>
       <td className="border p-2">প্রজেক্ট আয়</td>
@@ -234,7 +240,7 @@ const totalExpense =
       </td>
 
       <td className="border p-2 text-right font-bold">
-        {(Number(sheet.totalMemberIncome)
+        {(Number(sheet.totalMemberIncome) + Number(sheet.totalOtherIncome || 0)
           + Number(sheet.totalFineIncome || 0)
           + Number(sheet.totalProjectIncome)
           + Number(sheet.totalCapitalReturn || 0)
@@ -317,7 +323,7 @@ const totalExpense =
             <span className="text-xs text-danger">
               {MONTH_NAMES[d.month - 1]} {d.year} (বকেয়া)
             </span>
-            <span className="text-xs font-bold text-danger">{mp.monthlyAmount} ৳</span>
+            <span className="text-xs font-bold text-danger">{d.amount ?? mp.monthlyAmount} ৳</span>
           </div>
         ))}
 
@@ -419,7 +425,7 @@ const totalExpense =
                           {e.title}
                           {isDiff && <span className="text-xs text-brand ml-1.5 font-bold">({MONTH_NAMES[expMonth - 1]} {expYear} এর)</span>}
                         </p>
-                        <p className="text-xs text-muted">{e.description || e.category}</p>
+                        <p className="text-xs text-muted">{[e.head?.name || e.category, e.description].filter(Boolean).join(' · ')}</p>
                       </div>
                       <p className="text-sm font-bold text-danger">-{Number(e.amount).toFixed(0)} ৳</p>
                     </div>
@@ -450,6 +456,9 @@ const totalExpense =
                     color: 'text-brand'
                   }
                 ];
+                if (Number(sheet.totalOtherIncome) > 0) summaryItems.push({
+                  label: 'অন্যান্য আয়', value: `+${Number(sheet.totalOtherIncome)} ৳`, color: 'text-brand',
+                });
                 summaryItems.push(
                   {
                     label: 'প্রজেক্ট আয়',

@@ -6,12 +6,16 @@ import {
   NotFoundException,
   OnModuleInit,
 } from '@nestjs/common';
-import { DataSource, EntityManager, In } from 'typeorm';
+import { DataSource, EntityManager, In, QueryFailedError } from 'typeorm';
 import type { SessionUser } from '../auth/authenticated-request';
 import { Notification } from '../notifications/entities/notification.entity';
 import { FUND_ROLES, SUPER_ADMIN, User } from '../users/entities/user.entity';
 import type { ElectionDto, OpenElectionDto, VoteDto } from './dto/election.dto';
-import { Election, ElectionVoter } from './entities/election.entity';
+import {
+  Election,
+  ElectionPosition,
+  ElectionVoter,
+} from './entities/election.entity';
 import type { Candidate, Position } from './entities/election.entity';
 
 const legacyOpeningMessageSuffix =
@@ -41,20 +45,27 @@ function results(election: Election) {
   });
 }
 
+function positionFields(raw: string) {
+  const name = raw.trim().replace(/\s+/g, ' ');
+  return { name, normalizedName: name.normalize().toLowerCase() };
+}
+
 function ballot(
   positions: ElectionDto['positions'],
   members: Candidate[],
+  configured?: Map<string, string>,
 ): Position[] {
   const eligible = new Map(members.map((member) => [member.id, member]));
   const names = new Set<string>();
   return positions.map(({ name, candidateIds }) => {
-    const label = name.trim().replace(/\s+/g, ' ');
-    const key = label.normalize().toLowerCase();
+    const { name: label, normalizedName: key } = positionFields(name);
+    if (configured && !configured.has(key))
+      throw new BadRequestException('ভোট সেটিংসে থাকা পদবি বাছাই করুন।');
     if (names.has(key))
       throw new BadRequestException('একই পদ একাধিকবার দেওয়া যাবে না।');
     names.add(key);
     return {
-      name: label,
+      name: configured?.get(key) ?? label,
       candidates: candidateIds.map((id) => {
         const member = eligible.get(id);
         if (!member)
@@ -72,6 +83,24 @@ export class ElectionsService implements OnModuleInit {
   constructor(private readonly db: DataSource) {}
 
   async onModuleInit() {
+    // Import old free-text labels once, without rewriting ballots or results.
+    if (!(await this.db.getRepository(ElectionPosition).exists())) {
+      const labels: { name: string }[] = await this.db.query(
+        `SELECT DISTINCT p->>'name' AS name
+         FROM election e, jsonb_array_elements(e.positions) p
+         WHERE p->>'name' IS NOT NULL ORDER BY name`,
+      );
+      if (labels.length) {
+        await this.db
+          .createQueryBuilder()
+          .insert()
+          .into(ElectionPosition)
+          .values(labels.map(({ name }) => positionFields(name)))
+          .orIgnore()
+          .execute();
+      }
+    }
+
     // Old alerts used the transaction start time. openedAt was recorded
     // slightly later, truncated to milliseconds. Use disjoint time windows
     // for repeated titles and skip ambiguous copies for the same voter.
@@ -95,6 +124,26 @@ export class ElectionsService implements OnModuleInit {
        FROM matches m WHERE n.id = m.alert AND n."electionId" IS NULL`,
       [legacyOpeningMessageSuffix],
     );
+  }
+
+  positions() {
+    return this.db.manager.find(ElectionPosition, { order: { id: 'ASC' } });
+  }
+
+  async createPosition(raw: string) {
+    const fields = positionFields(raw);
+    try {
+      const { id, name } = await this.db.manager.save(ElectionPosition, fields);
+      return { id, name };
+    } catch (error) {
+      if (
+        error instanceof QueryFailedError &&
+        'code' in error &&
+        error.code === '23505'
+      )
+        throw new ConflictException('এই পদবি আগেই যোগ করা হয়েছে।');
+      throw error;
+    }
   }
 
   candidates(manager = this.db.manager) {
@@ -225,9 +274,16 @@ export class ElectionsService implements OnModuleInit {
   }
 
   async saveDraft(dto: ElectionDto, id?: number) {
+    const [candidates, positions] = await Promise.all([
+      this.candidates(),
+      this.positions(),
+    ]);
+    const configured = new Map(
+      positions.map(({ name }) => [positionFields(name).normalizedName, name]),
+    );
     const data = {
       title: dto.title.trim(),
-      positions: ballot(dto.positions, await this.candidates()),
+      positions: ballot(dto.positions, candidates, configured),
     };
     if (id === undefined) {
       const created = await this.db.getRepository(Election).save(data);

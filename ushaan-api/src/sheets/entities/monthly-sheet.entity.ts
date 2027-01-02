@@ -27,6 +27,9 @@ export class MonthlySheet {
   totalMemberIncome: number;
 
   @Column({ type: 'decimal', precision: 10, scale: 2, default: 0 })
+  totalOtherIncome: number;
+
+  @Column({ type: 'decimal', precision: 10, scale: 2, default: 0 })
   totalProjectIncome: number;
 
   @Column({ type: 'decimal', precision: 10, scale: 2, default: 0 })

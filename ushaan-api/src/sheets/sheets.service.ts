@@ -1,3 +1,5 @@
+import { paidCharge, receiptAmounts } from '../payments/amounts';
+import { chargeForPeriod } from '../users/subscriptions';
 import { dueStart, indexCoverage, periodKey } from '../payments/coverage';
 import { monthlyTotals, publishedTotals, type FundTotals } from './fund-totals';
 import {
@@ -173,30 +175,12 @@ export class SheetsService implements OnModuleInit {
     let totalMemberIncome = 0;
     let totalFineIncome = 0;
 
+    let totalOtherIncome = 0;
     for (const p of payments) {
-      const coveredMonths = p.coveredMonths
-        ? (JSON.parse(p.coveredMonths) as unknown[])
-        : [];
-
-      if (coveredMonths.length > 0) {
-        const monthlyAmount = p.user?.monthlyAmount || 200;
-        const monthlyTotal = coveredMonths.length * monthlyAmount;
-        const finePart = Number(p.amount) - monthlyTotal;
-
-        totalMemberIncome += monthlyTotal;
-        if (finePart > 0) {
-          totalFineIncome += finePart;
-        }
-      } else {
-        // Fallback for old payments
-        if (p.type === 'monthly') {
-          totalMemberIncome += Number(p.amount);
-        } else if (p.type === 'fine' || p.fineIds) {
-          totalFineIncome += Number(p.amount);
-        } else {
-          totalMemberIncome += Number(p.amount);
-        }
-      }
+      const { contribution, fine } = receiptAmounts(p);
+      if (p.type === 'income') totalOtherIncome += contribution;
+      else totalMemberIncome += contribution;
+      totalFineIncome += fine;
     }
 
     // ৮. হিসাব
@@ -204,6 +188,7 @@ export class SheetsService implements OnModuleInit {
       previousBalance +
       totalMemberIncome +
       totalFineIncome +
+      totalOtherIncome +
       totalProjectIncome +
       totalCapitalReturn -
       totalSalary -
@@ -216,6 +201,7 @@ export class SheetsService implements OnModuleInit {
       previousBalance,
       totalMemberIncome,
       totalFineIncome,
+      totalOtherIncome,
       totalProjectIncome,
       totalCapitalReturn,
       totalProjectExpense,
@@ -264,60 +250,8 @@ export class SheetsService implements OnModuleInit {
       return { message: 'Sheet updated successfully', data: updated };
     }
 
-    const [payments, previousBalance, totals] = await Promise.all([
-      this.paymentsService.getApprovedPaymentsCapturedInMonth(
-        dto.month,
-        dto.year,
-      ),
-      this.previousBalance(dto.month, dto.year),
-      this.getMonthTotals(dto.month, dto.year),
-    ]);
-    const {
-      totalProjectIncome,
-      totalCapitalReturn,
-      totalProjectExpense,
-      totalSalary,
-      totalGeneralExpense,
-      totalInvested,
-      activeInvested,
-    } = totals;
-    const totalMemberIncome = payments.reduce(
-      (sum, p) => sum + Number(p.amount),
-      0,
-    );
-
-    // ✅ ৬. Cash in Hand = previous + member + project income - salary - project expense
-    const cashInHand =
-      previousBalance +
-      totalMemberIncome +
-      totalProjectIncome +
-      totalCapitalReturn -
-      totalSalary -
-      totalProjectExpense -
-      totalGeneralExpense;
-
-    // ✅ ৭. Total Invested = সব project এ stillOutside
-
-    // ✅ ৮. Total Asset
-    const totalAsset = cashInHand + activeInvested;
-
-    const sheet = this.sheetRepo.create({
-      month: dto.month,
-      year: dto.year,
-      totalMemberIncome,
-      totalProjectIncome,
-      totalProjectExpense, // ✅
-      totalSalary,
-      previousBalance,
-      totalGeneralExpense, // ✅
-      cashInHand,
-      totalInvested,
-      totalAsset,
-      status: SheetStatus.PUBLISHED,
-      publishedBy: accountantId,
-      totalCapitalReturn, // ✅
-    });
-    await this.sheetRepo.save(sheet);
+    const sheet = await this.recalculateSheetCascade(dto.month, dto.year);
+    await this.sheetRepo.update(sheet.id, { publishedBy: accountantId });
 
     return { message: 'Sheet generated (published)', data: sheet };
   }
@@ -464,24 +398,27 @@ export class SheetsService implements OnModuleInit {
         0,
       );
 
-      let fineIncomeInThisSheetForUser = 0;
-      for (const p of paymentsInThisSheet) {
-        try {
-          const coveredMonths = p.coveredMonths
-            ? typeof p.coveredMonths === 'string'
-              ? (JSON.parse(p.coveredMonths) as unknown[])
-              : p.coveredMonths
-            : [];
-          const monthlyAmountVal = Number(member.monthlyAmount || 200);
-          const monthlyTotal = coveredMonths.length * monthlyAmountVal;
-          const finePart = Number(p.amount) - monthlyTotal;
-          if (finePart > 0) {
-            fineIncomeInThisSheetForUser += finePart;
-          }
-        } catch {
-          // Ignore parse errors
-        }
-      }
+      const fineIncomeInThisSheetForUser = paymentsInThisSheet.reduce(
+        (sum, p) => sum + receiptAmounts(p).fine,
+        0,
+      );
+      const monthlyAmount = currentPayment
+        ? paidCharge(currentPayment, sheet.month, sheet.year)
+        : chargeForPeriod(member, periodKey(sheet.month, sheet.year));
+      const totalDue = unpaidDues.reduce(
+        (sum, d) => sum + chargeForPeriod(member, periodKey(d.month, d.year)),
+        0,
+      );
+      const paidDuesTotal = paidDuesInThisSheet.reduce(
+        (sum, d) =>
+          sum +
+          paidCharge(
+            coverage.get(periodKey(d.month, d.year))!,
+            d.month,
+            d.year,
+          ),
+        0,
+      );
 
       // Construct displayAmount
       let displayAmount = '';
@@ -500,20 +437,24 @@ export class SheetsService implements OnModuleInit {
         } else if (isCapturedEarlier) {
           displayAmount = 'অগ্রিম পরিশোধিত';
         } else if (paidDuesInThisSheet.length > 0) {
-          displayAmount = `${member.monthlyAmount} × ${paidDuesInThisSheet.length} due + ${member.monthlyAmount} current = ${(paidDuesInThisSheet.length + 1) * member.monthlyAmount} ৳`;
+          displayAmount = `${paidDuesTotal} বকেয়া + ${monthlyAmount} চলতি = ${paidDuesTotal + monthlyAmount} ৳`;
         } else {
-          displayAmount = `${member.monthlyAmount} current = ${member.monthlyAmount} ৳`;
+          displayAmount = `${monthlyAmount} ৳`;
         }
       } else {
         if (unpaidDues.length > 0) {
-          displayAmount = `${member.monthlyAmount} × ${unpaidDues.length} due + ${member.monthlyAmount} current due = ${(unpaidDues.length + 1) * member.monthlyAmount} ৳`;
+          displayAmount = `${totalDue} বকেয়া + ${monthlyAmount} চলতি = ${totalDue + monthlyAmount} ৳`;
         } else {
-          displayAmount = `${member.monthlyAmount} ৳ due`;
+          displayAmount = `${monthlyAmount} ৳ due`;
         }
       }
 
       if (fineIncomeInThisSheetForUser > 0) {
         displayAmount += ` (+ জরিমানা: ${fineIncomeInThisSheetForUser} ৳)`;
+      }
+      for (const p of paymentsInThisSheet) {
+        if (p.type === 'income')
+          displayAmount += ` (+ ${p.head?.name ?? 'অন্যান্য আয়'}: ${p.amount} ৳)`;
       }
       if (member.fineDueAmount > 0) {
         displayAmount += ` (+ বকেয়া জরিমানা: ${member.fineDueAmount} ৳)`;
@@ -523,13 +464,16 @@ export class SheetsService implements OnModuleInit {
         id: member.id,
         name: member.name,
         role: member.role,
-        monthlyAmount: member.monthlyAmount,
+        monthlyAmount,
         fineDueAmount: member.fineDueAmount,
         status: paid ? 'paid' : 'due',
         payment: currentPayment || null,
-        dueMonths: unpaidDues,
+        dueMonths: unpaidDues.map((d) => ({
+          ...d,
+          amount: chargeForPeriod(member, periodKey(d.month, d.year)),
+        })),
         paidDues: paidDues,
-        totalDue: unpaidDues.length * member.monthlyAmount,
+        totalDue,
         displayAmount,
         paidInThisSheetAmount,
       };

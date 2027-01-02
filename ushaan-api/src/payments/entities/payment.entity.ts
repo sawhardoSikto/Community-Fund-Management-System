@@ -7,6 +7,7 @@ import {
   JoinColumn,
   CreateDateColumn,
 } from 'typeorm';
+import { AccountHead } from '../../accounts/account-head.entity';
 import { User } from '../../users/entities/user.entity';
 
 export enum PaymentStatus {
@@ -27,6 +28,13 @@ export enum PaymentMethod {
 @Index(['status', 'capturedInYear', 'capturedInMonth'])
 @Index(['status', 'createdAt'])
 export class Payment {
+  @Column({ type: 'int', nullable: true })
+  headId: number | null;
+
+  @ManyToOne(() => AccountHead, { nullable: true, onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'headId' })
+  head: AccountHead | null;
+
   @PrimaryGeneratedColumn()
   id!: number;
 
@@ -91,7 +99,10 @@ export class Payment {
   capturedInYear!: number | null;
 
   @Column({ type: 'varchar', default: 'monthly' })
-  type!: 'monthly' | 'fine';
+  type!: 'monthly' | 'fine' | 'income';
+
+  @Column({ type: 'decimal', precision: 10, scale: 2, nullable: true })
+  fineAmount: number | null;
 
   @Column({ type: 'text', nullable: true })
   fineIds!: string | null; // JSON array of fine IDs [1, 2, ...]

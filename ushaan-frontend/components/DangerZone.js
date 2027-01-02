@@ -9,7 +9,7 @@ const actions = [
   ['সব বেতন মুছুন', '/salaries/reset'],
   ['সব পেমেন্ট মুছুন', '/payments/reset'],
   ['সদস্যদের সব ওপেনিং ব্যালেন্স মুছুন', '/payments/opening-balances/reset'],
-  ['সেটিংস রিসেট করুন', '/settings/reset'],
+  ['তহবিলের প্রারম্ভিক ব্যালেন্স রিসেট করুন', '/settings/reset'],
   ['সব সাধারণ খরচ মুছুন', '/expenses/reset/all'],
 ];
 

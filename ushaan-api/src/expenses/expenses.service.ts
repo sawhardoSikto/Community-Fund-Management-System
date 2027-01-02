@@ -6,6 +6,8 @@ import {
   Inject,
   forwardRef,
 } from '@nestjs/common';
+import { AccountsService } from '../accounts/accounts.service';
+import { HeadType } from '../accounts/account-head.entity';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between } from 'typeorm';
 import { Expense } from './entities/expense.entity';
@@ -16,6 +18,7 @@ import { SheetsService } from '../sheets/sheets.service';
 @Injectable()
 export class ExpensesService implements OnModuleInit {
   constructor(
+    private accounts: AccountsService,
     @InjectRepository(Expense)
     private expenseRepo: Repository<Expense>,
     @InjectRepository(MonthlySheet)
@@ -46,7 +49,10 @@ export class ExpensesService implements OnModuleInit {
   }
 
   async create(dto: CreateExpenseDto, userId: number) {
-    const expDate = new Date(dto.date);
+    await this.accounts.requireHead(dto.headId, HeadType.EXPENSE);
+    const expDate = new Date(
+      dto.date.length === 10 ? dto.date + 'T00:00:00' : dto.date,
+    );
     const targetMonth = expDate.getMonth() + 1;
     const targetYear = expDate.getFullYear();
 
@@ -58,6 +64,7 @@ export class ExpensesService implements OnModuleInit {
 
     const expense = this.expenseRepo.create({
       ...dto,
+      title: dto.title.trim(),
       date: expDate,
       addedBy: userId,
       capturedInMonth: capture.month,
@@ -78,7 +85,7 @@ export class ExpensesService implements OnModuleInit {
 
   async findAll() {
     return this.expenseRepo.find({
-      relations: { user: true },
+      relations: { user: true, head: true },
       order: { date: 'DESC' },
     });
   }
@@ -88,7 +95,7 @@ export class ExpensesService implements OnModuleInit {
     const endDate = new Date(year, month, 0);
     const expenses = await this.expenseRepo.find({
       where: { date: Between(startDate, endDate) },
-      relations: { user: true },
+      relations: { user: true, head: true },
       order: { date: 'DESC' },
     });
     const total = expenses.reduce((sum, e) => sum + Number(e.amount), 0);
@@ -144,7 +151,7 @@ export class ExpensesService implements OnModuleInit {
   ): Promise<Expense[]> {
     return this.expenseRepo.find({
       where: { capturedInMonth: month, capturedInYear: year },
-      relations: { user: true },
+      relations: { user: true, head: true },
       order: { date: 'DESC' },
     });
   }

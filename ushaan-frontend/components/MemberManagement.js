@@ -42,7 +42,6 @@ export default function MemberManagement({ allUsers, user, showToast, refresh })
       name: form.get('name').trim(),
       phone: form.get('phone').trim(),
       ...(role && role !== editing.role ? { role } : {}),
-      monthlyAmount: Number(form.get('monthlyAmount')),
     }, 'সদস্যের তথ্য সংরক্ষিত হয়েছে।');
   }
 
@@ -62,7 +61,7 @@ export default function MemberManagement({ allUsers, user, showToast, refresh })
                     <strong className="text-sm text-ink">{u.name}</strong> · {ROLE_LABELS[u.role]}
                     <p>{u.email} {u.phone && '· ' + u.phone}</p>
                     {u.isSuspended && <strong className="text-danger mr-2">লগইন বন্ধ</strong>}
-                    <span>{u.monthlyAmount} ৳/মাস</span>
+                    <span>{u.shareCount}x · {u.monthlyAmount} ৳/মাস</span>
                     {u.dueAmount > 0 && <span className="text-danger"> · বকেয়া {u.dueAmount} ৳</span>}
                   </div>
                   {!protectedAccount && (
@@ -117,12 +116,9 @@ export default function MemberManagement({ allUsers, user, showToast, refresh })
                 ))}
               </select>
             </label>
-            <label className="block">মাসিক চাঁদা
-              <select name="monthlyAmount" defaultValue={editing.monthlyAmount} className="auth-input mt-1">
-                <option value="200">২০০ ৳</option>
-                <option value="400">৪০০ ৳</option>
-              </select>
-            </label>
+            <p className="text-muted">{editing.shareCount}x শেয়ার · {editing.monthlyAmount} ৳/মাস
+              {isSuper && <span className="block text-xs mt-1">শেয়ার পরিবর্তন করতে সেটিংস দেখুন।</span>}
+            </p>
             <div className="flex gap-4 justify-end">
               <button type="button" disabled={busy} onClick={() => setEditing(null)}>বাতিল</button>
               <button className="action compact" disabled={busy}>সংরক্ষণ</button>

@@ -16,7 +16,12 @@ import type { AuthenticatedRequest } from '../auth/authenticated-request';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { SUPER_ADMIN } from '../users/entities/user.entity';
-import { ElectionDto, OpenElectionDto, VoteDto } from './dto/election.dto';
+import {
+  ElectionDto,
+  ElectionPositionDto,
+  OpenElectionDto,
+  VoteDto,
+} from './dto/election.dto';
 import { ElectionsService } from './elections.service';
 
 @Controller('elections')
@@ -41,6 +46,19 @@ export class ElectionsController {
   @Header('Cache-Control', 'private, no-store')
   candidates() {
     return this.elections.candidates();
+  }
+
+  @Get('positions')
+  @Roles(SUPER_ADMIN)
+  @Header('Cache-Control', 'private, no-store')
+  positions() {
+    return this.elections.positions();
+  }
+
+  @Post('positions')
+  @Roles(SUPER_ADMIN)
+  createPosition(@Body() dto: ElectionPositionDto) {
+    return this.elections.createPosition(dto.name);
   }
 
   @Post()

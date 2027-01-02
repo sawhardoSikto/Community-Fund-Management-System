@@ -1,5 +1,6 @@
 'use client';
 
+import { SharePicker, useSharePrice } from '@/components/ShareSettings';
 import Image from 'next/image';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -9,6 +10,7 @@ import api from '@/lib/api';
 
 export default function RegisterPage() {
   const router = useRouter();
+  const { data: price, isError, refetch } = useSharePrice();
   const [form, setForm] = useState({
     name: '',
     email: '',
@@ -16,8 +18,7 @@ export default function RegisterPage() {
     confirmPassword: '',
     phone: '',
     nid: '',
-    monthlyAmount: '200',
-    role: 'member',
+    shareCount: 1,
   });
   const [photo, setPhoto] = useState(null);
   const [photoPreview, setPhotoPreview] = useState(null);
@@ -42,6 +43,7 @@ export default function RegisterPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!price) return;
     if (form.password !== form.confirmPassword) {
       return setError('পাসওয়ার্ড মিলছে না');
     }
@@ -59,7 +61,7 @@ export default function RegisterPage() {
       formData.append('password', form.password);
       formData.append('phone', form.phone);
       formData.append('nid', form.nid);
-      formData.append('monthlyAmount', form.monthlyAmount);
+      formData.append('shareCount', form.shareCount);
 
       if (photo) formData.append('photo', photo);
 
@@ -191,17 +193,9 @@ setTimeout(() => {
                 />
               </div>
               <div>
-                <label htmlFor="monthlyAmount" className="block text-sm font-semibold text-ink mb-2">মাসিক চাঁদা *</label>
-                <select
-                  id="monthlyAmount" name="monthlyAmount"
-                  value={form.monthlyAmount}
-                  onChange={handleChange}
-                  required
-                  className="auth-input"
-                >
-                  <option value="200">২০০ টাকা</option>
-                  <option value="400">৪০০ টাকা (২X)</option>
-                </select>
+                {isError ? <button type="button" className="text-link" onClick={() => refetch()}>চাঁদার হার লোড হয়নি। আবার চেষ্টা করুন</button>
+                  : <SharePicker count={form.shareCount} price={price}
+                    onChange={shareCount => setForm(f => ({ ...f, shareCount }))} />}
               </div>
             </div>
 
@@ -247,7 +241,7 @@ setTimeout(() => {
             {/* Submit */}
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || !price}
               className="action w-full mt-2"
             >
               {loading && <span className="loading loading-spinner loading-xs" />}

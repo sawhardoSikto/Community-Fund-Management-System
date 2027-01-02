@@ -3,31 +3,34 @@ import {
   IsNotEmpty,
   IsNumber,
   IsPositive,
-  IsEnum,
+  IsInt,
+  Max,
+  Matches,
   IsOptional,
   IsDateString,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { ExpenseCategory } from '../entities/expense.entity';
 
 export class CreateExpenseDto {
   @IsString()
   @IsNotEmpty()
+  @Matches(/\S/)
   title: string;
 
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Max(99999999.99)
   @IsPositive()
   @Type(() => Number)
   amount: number;
 
-  @IsEnum(ExpenseCategory)
-  @IsOptional()
-  category?: ExpenseCategory;
+  @IsInt()
+  @IsPositive()
+  headId: number;
 
   @IsString()
   @IsOptional()
   description?: string;
 
-  @IsDateString()
+  @IsDateString({ strict: true })
   date: string;
 }

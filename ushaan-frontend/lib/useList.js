@@ -27,19 +27,19 @@ export function useInvalidateMemberLists() {
   const client = useQueryClient();
   const user = useSession();
   return () => client.invalidateQueries({
-    queryKey: [user.id, user.role],
+    queryKey: [user?.id, user?.role],
     predicate: query => reusable.has(query.queryKey[2]),
   });
 }
 
-export function useList(url) {
+export function useList(url, enabled = true) {
   const client = useQueryClient();
   const user = usePortalPage();
   const queryKey = [user?.id, user?.role, url];
   const lifetime = reusable.has(url) ? 60_000 : 0;
   const query = useQuery({
     queryKey,
-    enabled: !!user,
+    enabled: !!user && enabled,
     staleTime: lifetime,
     gcTime: lifetime,
     retry: false,
@@ -55,7 +55,8 @@ export function useList(url) {
   });
 
   return {
-    loading: query.isPending || query.isFetching,
+    initialLoading: enabled && query.isPending,
+    loading: enabled && (query.isPending || query.isFetching),
     rows: query.data ?? [],
     error: query.isError,
     retry: () => client.invalidateQueries({ queryKey }),

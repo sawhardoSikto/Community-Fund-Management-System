@@ -7,6 +7,7 @@ import {
   JoinColumn,
   CreateDateColumn,
 } from 'typeorm';
+import { AccountHead } from '../../accounts/account-head.entity';
 import { User } from '../../users/entities/user.entity';
 
 export enum ExpenseCategory {
@@ -20,6 +21,13 @@ export enum ExpenseCategory {
 @Entity()
 @Index(['capturedInYear', 'capturedInMonth'])
 export class Expense {
+  @Column({ type: 'int', nullable: true })
+  headId: number | null;
+
+  @ManyToOne(() => AccountHead, { nullable: true, onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'headId' })
+  head: AccountHead | null;
+
   @PrimaryGeneratedColumn()
   id: number;
 

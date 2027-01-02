@@ -254,6 +254,10 @@ export default function MonthlySheetReport() {
                     <td className="border border-black p-1 sm:p-2">জরিমানা আদায়</td>
                     <td className="border border-black p-1 sm:p-2 text-right">+{Number(sheet.totalFineIncome || 0).toFixed(0)} ৳</td>
                   </tr>
+                  {Number(sheet.totalOtherIncome) > 0 && <tr>
+                    <td className="border border-black p-1 sm:p-2">অন্যান্য আয়</td>
+                    <td className="border border-black p-1 sm:p-2 text-right">+{Number(sheet.totalOtherIncome || 0)} ৳</td>
+                  </tr>}
                   <tr>
                     <td className="border border-black p-1 sm:p-2">প্রজেক্ট আয়</td>
                     <td className="border border-black p-1 sm:p-2 text-right">+{Number(sheet.totalProjectIncome).toFixed(0)} ৳</td>
@@ -277,7 +281,7 @@ export default function MonthlySheetReport() {
                   <tr>
                     <td className="border border-black p-1 sm:p-2 font-bold">নিট এই মাসে</td>
                     <td className="border border-black p-1 sm:p-2 text-right font-bold">
-                      {(Number(sheet.totalMemberIncome)
+                      {(Number(sheet.totalMemberIncome) + Number(sheet.totalOtherIncome || 0)
                         + Number(sheet.totalFineIncome || 0)
                         + Number(sheet.totalProjectIncome)
                         + Number(sheet.totalCapitalReturn || 0)

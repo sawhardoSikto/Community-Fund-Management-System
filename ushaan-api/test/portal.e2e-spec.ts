@@ -9,6 +9,7 @@ import { UsersService } from '../src/users/users.service';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 
 // Explicit opt-in and a fresh database prevent tests from touching the app's .env database.
@@ -148,7 +149,7 @@ integration('portal on isolated PostgreSQL', () => {
       .set('Authorization', member)
       .expect(200);
     expect(shares.body).toEqual(
-      Array(3).fill({ isApproved: true, monthlyAmount: 200 }),
+      Array(3).fill({ isApproved: true, shareCount: 1 }),
     );
   });
 
@@ -170,7 +171,7 @@ integration('portal on isolated PostgreSQL', () => {
       password: 'unused',
       isApproved: true,
       isVerified: false,
-      monthlyAmount: 400,
+      shareCount: 2,
     });
     try {
       await request(server)
@@ -516,7 +517,12 @@ integration('portal on isolated PostgreSQL', () => {
       .set('Authorization', accountant)
       .send(salary)
       .expect(400);
+    const head = await post('/account-heads', {
+      type: 'expense',
+      name: 'Meeting',
+    });
     await post('/expenses', {
+      headId: (head.body as { id: number }).id,
       title: 'Meeting',
       amount: 12.5,
       date: new Date(period.year, period.month - 1, 15).toISOString(),
@@ -768,10 +774,16 @@ integration('portal on isolated PostgreSQL', () => {
           });
         }
       }
+      const head = await request(server)
+        .post('/account-heads')
+        .set('Authorization', root)
+        .send({ name: 'Office', type: 'expense' })
+        .expect(201);
       await request(server)
         .post('/expenses')
         .set('Authorization', root)
         .send({
+          headId: (head.body as { id: number }).id,
           title: 'System expense',
           amount: 10,
           date: new Date().toISOString(),
@@ -1088,6 +1100,79 @@ integration('portal on isolated PostgreSQL', () => {
         { position: 'সভাপতি', candidateId: president },
         { position: 'সম্পাদক', candidateId: secretary },
       ];
+      const positionsUrl = '/elections/positions';
+      beforeAll(async () => {
+        const source = app.get(DataSource);
+        const migration = readFileSync(
+          'scripts/add-election-positions.sql',
+          'utf8',
+        );
+        await source.query(migration);
+        await source.query(migration);
+        const legacy = [
+          { name: 'সভাপতি', candidates: [{ id: userId, name: 'member' }] },
+        ];
+        const [row] = await source.query<{ id: number }[]>(
+          'INSERT INTO election (title, positions) VALUES ($1, $2) RETURNING id',
+          ['Legacy election', JSON.stringify(legacy)],
+        );
+        await app.get(ElectionsService).onModuleInit();
+        await app.get(ElectionsService).onModuleInit();
+        expect((await get(root)).body).toContainEqual(
+          expect.objectContaining({ id: row.id, positions: legacy }),
+        );
+        await remove(root, '/elections/' + row.id).expect(200);
+        await post(root, positionsUrl, { name: 'সম্পাদক' }).expect(201);
+      });
+
+      it('limits position settings to the super admin and validates new and edited ballots', async () => {
+        await request(server).get(positionsUrl).expect(401);
+        for (const token of [member, accountant, admin]) {
+          await get(token, positionsUrl).expect(403);
+          await post(token, positionsUrl, { name: 'কোষাধ্যক্ষ' }).expect(403);
+        }
+        const list = await get(root, positionsUrl).expect(200);
+        expect(list.body).toMatchObject([
+          { name: 'সভাপতি' },
+          { name: 'সম্পাদক' },
+        ]);
+        for (const name of ['    ', 'a'.repeat(81), 42]) {
+          await post(root, positionsUrl, { name }).expect(400);
+        }
+        const custom = {
+          title: 'বিশেষ নির্বাচন',
+          positions: [{ name: 'ক্রীড়া সম্পাদক', candidateIds: [userId] }],
+        };
+        await post(root, '/elections', custom).expect(400);
+        const added = await post(root, positionsUrl, {
+          name: '  ক্রীড়া   সম্পাদক ',
+        }).expect(201);
+        expect(added.body).toMatchObject({ name: 'ক্রীড়া সম্পাদক' });
+        await post(root, positionsUrl, {
+          name: 'ক্রীড়া সম্পাদক'.normalize(),
+        }).expect(409);
+        const created = await post(root, '/elections', custom).expect(201);
+        const path = '/elections/' + (created.body as { id: number }).id;
+        await request(server)
+          .patch(path)
+          .set('Authorization', root)
+          .send({
+            ...custom,
+            positions: [{ name: 'Unknown', candidateIds: [userId] }],
+          })
+          .expect(400);
+        await post(root, path + '/open').expect(201);
+        await post(root, positionsUrl, { name: 'সহসভাপতি' }).expect(201);
+        await post(member, path + '/vote', {
+          choices: [{ position: 'ক্রীড়া সম্পাদক', candidateId: userId }],
+        }).expect(201);
+        await post(root, path + '/close').expect(201);
+        expect((await get(member)).body).toMatchObject([
+          { positions: [{ name: 'ক্রীড়া সম্পাদক', winnerIds: [userId] }] },
+        ]);
+        await remove(root, path).expect(200);
+      });
+
       it('keeps drafts and management private, validates nominees and freezes the electorate', async () => {
         await request(server).get('/elections').expect(401);
         for (const token of [admin, accountant, member]) {
@@ -1106,7 +1191,7 @@ integration('portal on isolated PostgreSQL', () => {
         ]) {
           await post(root, '/elections', {
             title: 'A',
-            positions: [{ name: 'A', candidateIds }],
+            positions: [{ name: 'সভাপতি', candidateIds }],
           }).expect(400);
         }
         const position = draft().positions[0];
@@ -1488,6 +1573,234 @@ integration('portal on isolated PostgreSQL', () => {
           choices: choices(userId, staff),
         }).expect(409);
         expect(((await get(member)).body as object[])[0]).toEqual(published);
+      });
+    });
+
+    describe('share pricing and accounting hub', () => {
+      const post = (url: string, data: object, token = accountant) =>
+        request(server).post(url).set('Authorization', token).send(data);
+      const get = (url: string) =>
+        request(server).get(url).set('Authorization', accountant).expect(200);
+      const signup = (data: object) =>
+        request(server)
+          .post('/auth/register')
+          .send({ name: 'New', ...credentials('new'), ...data });
+
+      it('upgrades legacy 1x and 2x members without repricing or overwriting later settings', async () => {
+        const runner = app.get(DataSource).createQueryRunner();
+        const migration = readFileSync(
+          'scripts/add-shares-and-accounts.sql',
+          'utf8',
+        );
+        try {
+          await runner.query(`
+            CREATE SCHEMA legacy;
+            SET search_path TO legacy;
+            CREATE TABLE "user" (id serial PRIMARY KEY, role varchar, "monthlyAmount" integer);
+            CREATE TABLE payment (id serial PRIMARY KEY);
+            CREATE TABLE expense (id serial PRIMARY KEY);
+            CREATE TABLE monthly_sheet (id serial PRIMARY KEY);
+            INSERT INTO "user" (role, "monthlyAmount") VALUES ('member', 200), ('accountant', 400), ('super_admin', 0);
+          `);
+          await runner.query(migration);
+          expect(
+            await runner.query('SELECT "shareCount" FROM "user" ORDER BY id'),
+          ).toEqual([{ shareCount: 1 }, { shareCount: 2 }, { shareCount: 0 }]);
+          await runner.query('UPDATE share_settings SET "sharePrice" = 150');
+          await runner.query(
+            'UPDATE "user" SET "shareCount" = 4, "monthlyAmount" = 600 WHERE id = 1',
+          );
+          await runner.query(migration);
+          expect(
+            await runner.query(
+              'SELECT "shareCount", "sharePrice" FROM "user" CROSS JOIN share_settings WHERE "user".id = 1',
+            ),
+          ).toEqual([{ shareCount: 4, sharePrice: 150 }]);
+        } finally {
+          await runner.query('RESET search_path');
+          await runner.release();
+        }
+      });
+
+      it('allows only the operator to price shares and preserves past dues and receipts', async () => {
+        const source = app.get(DataSource);
+        const patch = (id: number, data: object, token = root) =>
+          request(server)
+            .patch('/users/' + id)
+            .set('Authorization', token)
+            .send(data);
+        await request(server)
+          .get('/settings/shares')
+          .expect(200, { sharePrice: 200 });
+        for (const token of [admin, member, accountant]) {
+          await post('/settings/shares', { sharePrice: 300 }, token).expect(
+            403,
+          );
+          await patch(userId, { shareCount: 3 }, token).expect(403);
+        }
+        await patch(userId, { monthlyAmount: 400 }).expect(400);
+        await patch(userId, { shareCount: 0 }).expect(400);
+        await post('/settings/shares', { sharePrice: -1 }, root).expect(400);
+        await signup({ monthlyAmount: 1 }).expect(400);
+        await signup({ shareCount: 1.5 }).expect(400);
+        await signup({ shareCount: true }).expect(400);
+        const registered = await signup({ shareCount: '3' }).expect(201);
+        const id = (registered.body as { data: { id: number } }).data.id;
+        const bills = '/payments/bills/' + id;
+        await patch(id, { isApproved: true }).expect(200);
+        expect((await get(bills)).body).toMatchObject({
+          dues: [{ ...period, amount: 600 }],
+        });
+        const newToken = await login('new');
+        await source.query('UPDATE "user" SET "createdAt" = $1 WHERE id = $2', [
+          new Date(period.year, period.month - 2, 1),
+          id,
+        ]);
+        await post(
+          '/settings/opening-balance',
+          {
+            openingMonth: 1,
+            openingYear: period.year - 1,
+            openingCashInHand: 0,
+            openingTotalProfit: 0,
+            openingTotalInvested: 0,
+          },
+          root,
+        ).expect(201);
+        await post('/settings/shares', { sharePrice: 250 }, root).expect(201);
+        await request(server)
+          .get('/settings/shares')
+          .expect(200, { sharePrice: 250 });
+        expect((await get(bills)).body).toMatchObject({
+          dues: [{ amount: 600 }, { amount: 750 }],
+        });
+        const later = await request(server)
+          .post('/auth/register')
+          .field('name', 'Later')
+          .field('email', 'later@example.com')
+          .field('password', 'test1234')
+          .field('shareCount', '3')
+          .expect(201);
+        const laterId = (later.body as { data: { id: number } }).data.id;
+        expect((await get('/users')).body).toContainEqual(
+          expect.objectContaining({
+            id: laterId,
+            shareCount: 3,
+            monthlyAmount: 750,
+          }),
+        );
+        await patch(id, { shareCount: 4 }).expect(200);
+        expect((await get(bills)).body).toMatchObject({
+          dues: [{ amount: 600 }, { amount: 1000 }],
+        });
+        expect((await get('/users?view=dues')).body).toContainEqual(
+          expect.objectContaining({ id, monthlyDueAmount: 1600 }),
+        );
+        await post(
+          '/payments',
+          { ...period, paymentMethod: 'cash', expectedAmount: 1350 },
+          newToken,
+        ).expect(400);
+        const fee = await post(
+          '/fines',
+          { userId: id, amount: 25, reason: 'test' },
+          root,
+        ).expect(201);
+        const submit = await post(
+          '/payments',
+          {
+            ...period,
+            paymentMethod: 'cash',
+            expectedAmount: 1625,
+            fineIds: [(fee.body as { id: number }).id],
+          },
+          newToken,
+        ).expect(201);
+        const paymentId = (submit.body as { data: { id: number } }).data.id;
+        await post('/settings/shares', { sharePrice: 200 }, root).expect(201);
+        await request(server)
+          .patch('/payments/' + paymentId + '/status')
+          .set('Authorization', accountant)
+          .send({ status: 'approved' })
+          .expect(200);
+        expect((await sheetMember(id))?.displayAmount).toContain(
+          '600 বকেয়া + 1000 চলতি = 1600 ৳ (+ জরিমানা: 25 ৳)',
+        );
+        expect((await get('/users?view=directory')).body).toContainEqual(
+          expect.objectContaining({ id, shareCount: 4, monthlyAmount: 800 }),
+        );
+      });
+
+      it('validates head types, groups receipts and expenses and prevents duplicate bills', async () => {
+        const income = { type: 'income', name: '  Special   donation ' };
+        await post('/account-heads', income, member).expect(403);
+        await post('/account-heads', { type: 'expense', name: '   ' }).expect(
+          400,
+        );
+        const head = await post('/account-heads', income).expect(201);
+        const headId = (head.body as { id: number }).id;
+        await post('/account-heads', {
+          type: 'income',
+          name: 'Special Donation',
+        }).expect(409);
+        const expense = await post('/account-heads', {
+          type: 'expense',
+          name: 'Supplies',
+        }).expect(201);
+        const expenseId = (expense.body as { id: number }).id;
+        const date = new Date().toLocaleDateString('en-CA');
+        const bill = { date, amount: 321.5, title: 'Paper' };
+        await post('/expenses', bill).expect(400);
+        await post('/expenses', { ...bill, headId }).expect(400);
+        await post('/expenses', { ...bill, headId: expenseId }).expect(201);
+        const receipt = { userId, headId, amount: 123.45, paymentDate: date };
+        const bills = '/payments/bills/' + userId;
+        const before = (await get(bills)).body as {
+          advances: { month: number; year: number }[];
+        };
+        await post('/payments/manual', { ...receipt, months: [period] }).expect(
+          400,
+        );
+        await post('/payments/manual', {
+          ...receipt,
+          headId: expenseId,
+        }).expect(400);
+        await post('/payments/manual', receipt).expect(201);
+        expect((await get(bills)).body).toEqual(before);
+        const { month, year } = before.advances[0];
+        const advance = { userId, months: [{ month, year }] };
+        await post('/payments/manual', { ...advance, amount: 1 }).expect(400);
+        await post('/payments/manual', {
+          userId,
+          months: [{ month: 13, year }],
+        }).expect(400);
+        const results = await Promise.all([
+          post('/payments/manual', advance),
+          post('/payments/manual', advance),
+        ]);
+        expect(results.map((r) => r.status).sort()).toEqual([201, 400]);
+        expect((await get('/payments?view=review')).text).toContain(
+          'Special donation',
+        );
+        expect((await get('/expenses')).text).toContain('Supplies');
+        const ledger = await get(
+          `/reports/ledger?startDate=${period.year}-01-01&endDate=${period.year}-12-31`,
+        );
+        const { incomes, expenses } = ledger.body as {
+          incomes: object[];
+          expenses: object[];
+        };
+        expect(incomes).toContainEqual({
+          label: 'Special donation',
+          amount: 123.45,
+        });
+        expect(expenses).toContainEqual({
+          label: 'Expense: Supplies',
+          amount: 321.5,
+        });
+        expect((await get(sheetPath)).body).toMatchObject({
+          data: { totalOtherIncome: '123.45' },
+        });
       });
     });
   });

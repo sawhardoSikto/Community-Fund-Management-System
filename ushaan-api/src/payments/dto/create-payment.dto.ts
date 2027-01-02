@@ -9,6 +9,7 @@ import {
   IsEnum,
   IsOptional,
   IsPositive,
+  IsNumber,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { PaymentMethod } from '../entities/payment.entity';
@@ -24,6 +25,11 @@ export class CreatePaymentDto {
   @IsPositive()
   @Type(() => Number)
   year: number;
+
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @IsPositive()
+  expectedAmount?: number;
 
   @IsEnum(PaymentMethod)
   paymentMethod: PaymentMethod; // ✅ bkash/nagad/cash/card/other
